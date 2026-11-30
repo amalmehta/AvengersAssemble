@@ -99,11 +99,13 @@ Decided without asking (2026-11-30):
 - Peer critics and colleagues are routed by the same bandit (never the author); the critic isn't rewarded yet. Revisions continue the author's conversation. The reward is the final score.
 - New default agents are seeded into an existing agents folder once; a deleted default stays deleted.
 - The app gets Team Graph and Knowledge Graph panes in each run and a Teamwork section in Settings.
-- Website updated on request (2026-11-30): the new team (generated from the agent YAML), a Teamwork section with the graph screenshots, and the new learning numbers. Its Download button still serves the v1.0.0 release until a new release is published.
+- Website updated on request (2026-11-30): the new team (generated from the agent YAML), a Teamwork section with the graph screenshots, and the new learning numbers. Its Download button serves the latest release.
+- Release v1.1.0 published on request (2026-11-30): universal, ad-hoc signed, tagged at the PR branch's commit before merge.
 
 
 CHANGELOG:
 
+- 2026-11-30 — released v1.1.0 (the 30-person team and its feedback loops) on GitHub
 - 2026-11-30 — website updated for the 30-person team: teamwork loops, graph screenshots, full roster, new learning numbers
 - 2026-11-30 — grew to a 30-person company of world-class agents (founders, go-to-market, design, engineering, research, domain experts, operations); agents now work in feedback loops: co-founders critique the plan, founders hire domain experts, peer critique → revision, ask a colleague, agents add tasks, shared knowledge graph; Team Graph and Knowledge Graph views; defaults $5 and 60 tasks
 - 2026-10-27 — first live API run; saving the first API key now switches mock mode off

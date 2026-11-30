@@ -98,11 +98,13 @@ Decided without asking (2026-11-30):
 - Priors retuned for 29 agents (non-skills Beta(1,6), secondary Beta(1.5,2.5)), and a domain expert in its own domain starts at Beta(10,1); measured in the mock, see SYSTEM-DESIGN.md. With this many agents, learning beyond the priors is slow (58% → 59% best-agent routing over 60 simulated runs).
 - Peer critics and colleagues are routed by the same bandit (never the author); the critic isn't rewarded yet. Revisions continue the author's conversation. The reward is the final score.
 - New default agents are seeded into an existing agents folder once; a deleted default stays deleted.
-- The app gets Team Graph and Knowledge Graph panes in each run and a Teamwork section in Settings. The website still describes the 10-agent team; updating it is a separate step.
+- The app gets Team Graph and Knowledge Graph panes in each run and a Teamwork section in Settings.
+- Website updated on request (2026-11-30): the new team (generated from the agent YAML), a Teamwork section with the graph screenshots, and the new learning numbers. Its Download button still serves the v1.0.0 release until a new release is published.
 
 
 CHANGELOG:
 
+- 2026-11-30 — website updated for the 30-person team: teamwork loops, graph screenshots, full roster, new learning numbers
 - 2026-11-30 — grew to a 30-person company of world-class agents (founders, go-to-market, design, engineering, research, domain experts, operations); agents now work in feedback loops: co-founders critique the plan, founders hire domain experts, peer critique → revision, ask a colleague, agents add tasks, shared knowledge graph; Team Graph and Knowledge Graph views; defaults $5 and 60 tasks
 - 2026-10-27 — first live API run; saving the first API key now switches mock mode off
 - 2026-10-13 — created

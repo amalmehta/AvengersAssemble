@@ -22,11 +22,29 @@ CREATE TABLE IF NOT EXISTS tasks (
     routing TEXT
 );
 CREATE INDEX IF NOT EXISTS tasks_run ON tasks(run_id, seq);
+-- The run's knowledge graph: facts agents record, and how they relate.
+CREATE TABLE IF NOT EXISTS facts (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL, task_id TEXT, agent TEXT, type TEXT NOT NULL,
+    subject TEXT NOT NULL, claim TEXT NOT NULL, source TEXT, created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fact_links (
+    run_id TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, relation TEXT NOT NULL
+);
+-- The team graph: who critiqued, consulted, handed off to or hired whom, and what was said.
+CREATE TABLE IF NOT EXISTS interactions (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL, task_id TEXT, type TEXT NOT NULL,
+    src TEXT NOT NULL, dst TEXT NOT NULL, text TEXT, reply TEXT, score_before REAL, score_after REAL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS facts_run ON facts(run_id);
+CREATE INDEX IF NOT EXISTS interactions_run ON interactions(run_id);
 """
+NEW_TASK_COLUMNS = {"routing": "TEXT", "domain": "TEXT", "revisions": "INTEGER NOT NULL DEFAULT 0",
+                    "spawned_by": "TEXT"}
 
 TASK_FIELDS = ["id", "run_id", "seq", "round", "title", "description", "kind", "depends_on", "status",
                "agent", "variant", "summary", "output_path", "judge_score", "judge_rationale",
-               "user_rating", "cost_usd", "routing"]
+               "user_rating", "cost_usd", "routing", "domain", "revisions", "spawned_by"]
 
 
 def new_id(prefix: str) -> str:
@@ -50,8 +68,9 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(tasks)")}
-        if "routing" not in columns:  # databases from before text routing
-            self.db.execute("ALTER TABLE tasks ADD COLUMN routing TEXT")
+        for name, decl in NEW_TASK_COLUMNS.items():  # databases from earlier versions
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {decl}")
 
     # Runs
     @_locked
@@ -83,12 +102,14 @@ class Store:
     # Tasks
     @_locked
     def add_task(self, run_id: str, round_: int, title: str, description: str, kind: str,
-                 depends_on: list[str]) -> dict:
+                 depends_on: list[str], domain: str | None = None, spawned_by: str | None = None) -> dict:
         seq = self.db.execute("SELECT COALESCE(MAX(seq),0)+1 FROM tasks WHERE run_id=?", (run_id,)).fetchone()[0]
         task_id = new_id("t")
         self.db.execute(
-            "INSERT INTO tasks (id, run_id, seq, round, title, description, kind, depends_on) VALUES (?,?,?,?,?,?,?,?)",
-            (task_id, run_id, seq, round_, title, description, kind, json.dumps(depends_on)))
+            "INSERT INTO tasks (id, run_id, seq, round, title, description, kind, depends_on, domain, spawned_by) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (task_id, run_id, seq, round_, title, description, kind, json.dumps(depends_on), domain or None,
+             spawned_by))
         return self.task(task_id)
 
     @_locked
@@ -111,6 +132,56 @@ class Store:
         rows = self.db.execute(
             "SELECT * FROM tasks WHERE agent IS NOT NULL AND (judge_score IS NOT NULL OR user_rating IS NOT NULL)")
         return [_task_dict(r) for r in rows]
+
+
+    # Knowledge graph
+    @_locked
+    def add_fact(self, run_id: str, task_id: str | None, agent: str | None, type_: str, subject: str, claim: str,
+                 source: str | None) -> dict:
+        fact_id = new_id("f")
+        self.db.execute("INSERT INTO facts (id, run_id, task_id, agent, type, subject, claim, source, created_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)",
+                        (fact_id, run_id, task_id, agent, type_, subject, claim, source or None, time.time()))
+        return {"id": fact_id, "run_id": run_id, "task_id": task_id, "agent": agent, "type": type_,
+                "subject": subject, "claim": claim, "source": source or None}
+
+    @_locked
+    def link_facts(self, run_id: str, src: str, dst: str, relation: str) -> None:
+        self.db.execute("INSERT INTO fact_links (run_id, src, dst, relation) VALUES (?,?,?,?)",
+                        (run_id, src, dst, relation))
+
+    @_locked
+    def facts(self, run_id: str) -> list[dict]:
+        return [dict(r) for r in self.db.execute(
+            "SELECT id, run_id, task_id, agent, type, subject, claim, source FROM facts WHERE run_id=? "
+            "ORDER BY created_at", (run_id,))]
+
+    @_locked
+    def fact_links(self, run_id: str) -> list[dict]:
+        return [dict(r) for r in self.db.execute(
+            "SELECT src, dst, relation FROM fact_links WHERE run_id=?", (run_id,))]
+
+    # Team graph
+    @_locked
+    def add_interaction(self, run_id: str, task_id: str | None, type_: str, src: str, dst: str,
+                        text: str = "", reply: str = "", score_before: float | None = None) -> dict:
+        iid = new_id("i")
+        self.db.execute("INSERT INTO interactions (id, run_id, task_id, type, src, dst, text, reply, score_before, "
+                        "created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (iid, run_id, task_id, type_, src, dst, text, reply, score_before, time.time()))
+        return {"id": iid, "task_id": task_id, "type": type_, "src": src, "dst": dst, "text": text, "reply": reply,
+                "score_before": score_before, "score_after": None}
+
+    @_locked
+    def update_interaction(self, iid: str, **fields) -> None:
+        sets = ", ".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE interactions SET {sets} WHERE id=?", (*fields.values(), iid))
+
+    @_locked
+    def interactions(self, run_id: str) -> list[dict]:
+        return [dict(r) for r in self.db.execute(
+            "SELECT id, task_id, type, src, dst, text, reply, score_before, score_after FROM interactions "
+            "WHERE run_id=? ORDER BY created_at", (run_id,))]
 
 
 def _run_dict(row: sqlite3.Row) -> dict:

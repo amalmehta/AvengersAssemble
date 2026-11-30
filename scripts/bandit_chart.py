@@ -2,8 +2,10 @@
 
     uv run --project engine python scripts/bandit_chart.py
 
-The mock judge rewards the best agent for each task: usually the kind's specialist, but some task
-wording ("battery", "pricing", "gripper"...) calls for a different expert. Each line is the mean
+The mock judge rewards the best agents for each task: usually the kind's specialists (several agents can
+share a primary skill, e.g. the hardware and electrical engineers), but some task wording ("battery",
+"pricing", "gripper"...) calls for a different expert. The feedback loops are off here (no plan review,
+no revisions) so the chart measures routing alone, and runs faster. Each line is the mean
 of several independent simulations, so differences reflect the method rather than one lucky seed.
 """
 import random
@@ -18,7 +20,7 @@ import matplotlib.pyplot as plt
 
 from suite.config import DEFAULT_SETTINGS
 from suite.orchestrator import Orchestrator
-from suite.providers import MockProvider, best_agent
+from suite.providers import HIDDEN_EXPERTS, MockProvider
 from suite.similarity import task_text
 
 GOALS = [
@@ -44,6 +46,15 @@ THEMES = {
 }
 
 
+def best_agents(task: dict, agents: dict) -> set[str]:
+    """Everyone the mock judge rewards most for a task: a hidden expert if the wording names one."""
+    words = task_text(task).lower()
+    for word, expert in HIDDEN_EXPERTS.items():
+        if word in words:
+            return {expert}
+    return {a["id"] for a in agents.values() if a.get("skills") and a["skills"][0] == task["kind"]}
+
+
 def simulate(job) -> list[float]:
     """Share of each run's tasks routed to the best agent for that task."""
     skill_priors, text_weight, rep = job
@@ -52,11 +63,12 @@ def simulate(job) -> list[float]:
     for i in range(RUNS):
         # One task at a time keeps each simulation deterministic.
         orch = Orchestrator(MockProvider(seed=1000 * rep + i), lambda e: None, suite_home=home,
-                            settings={**DEFAULT_SETTINGS, "max_parallel_tasks": 1, "text_weight": text_weight},
+                            settings={**DEFAULT_SETTINGS, "max_parallel_tasks": 1, "text_weight": text_weight,
+                                      "founder_review": False, "max_revisions": 0},
                             rng=random.Random(7919 * rep + i), skill_priors=skill_priors)
         run_id = orch.run(GOALS[i % len(GOALS)])
         tasks = [t for t in orch.store.tasks(run_id) if t["judge_score"] is not None]
-        share.append(sum(t["agent"] == best_agent(t["kind"], task_text(t), orch.agents) for t in tasks) / len(tasks))
+        share.append(sum(t["agent"] in best_agents(t, orch.agents) for t in tasks) / len(tasks))
     return share
 
 

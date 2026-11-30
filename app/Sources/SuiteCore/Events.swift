@@ -13,6 +13,17 @@ public enum RunEvent: Sendable, Equatable {
     case budget(spentUsd: Double, maxCostUsd: Double?, tasksDone: Int, maxTasks: Int?)
     case runFinished(runId: String?, status: String, reportPath: String?, spentUsd: Double?)
     case error(message: String)
+    /// A co-founder reviewing the plan, or a peer expert reviewing a deliverable before its revision.
+    case critique(stage: String, taskId: String?, from: String, to: String, verdict: String, issues: [String],
+                  asks: [String], scoreBefore: Double?)
+    /// An agent asking a colleague a question mid-task.
+    case consult(taskId: String, from: String, to: String, question: String, answer: String)
+    /// A fact recorded in the run's knowledge graph, with its links to earlier facts.
+    case fact(taskId: String?, fact: Fact, links: [FactLink])
+    case taskRevised(taskId: String, revision: Int, by: String?, summary: String?, scoreBefore: Double?,
+                     scoreAfter: Double?, costUsd: Double?)
+    /// The founders hired a domain expert for a field nobody on the team covered.
+    case agentHired(agent: AgentInfo, domain: String)
     /// A JSON object with a `type` we don't know. Ignored, kept for forward compatibility.
     case unknown(type: String)
     /// A line that wasn't a JSON object (e.g. a stray print). Ignored.
@@ -76,6 +87,24 @@ public enum RunEventDecoder {
                                 reportPath: str(o["report_path"]), spentUsd: dbl(o["spent_usd"]))
         case "error":
             return .error(message: str(o["message"]) ?? "Unknown engine error")
+        case "critique":
+            return .critique(stage: str(o["stage"]) ?? "task", taskId: str(o["task_id"]), from: str(o["from"]) ?? "",
+                             to: str(o["to"]) ?? "", verdict: str(o["verdict"]) ?? "", issues: strs(o["issues"]),
+                             asks: strs(o["asks"]), scoreBefore: dbl(o["score_before"]))
+        case "consult":
+            return .consult(taskId: str(o["task_id"]) ?? "", from: str(o["from"]) ?? "", to: str(o["to"]) ?? "",
+                            question: str(o["question"]) ?? "", answer: str(o["answer"]) ?? "")
+        case "fact":
+            guard let fact = Fact.from(o["fact"]) else { return .unknown(type: type) }
+            return .fact(taskId: str(o["task_id"]), fact: fact, links: FactLink.list(o["links"]))
+        case "task_revised":
+            return .taskRevised(taskId: str(o["task_id"]) ?? "", revision: int(o["revision"]) ?? 1, by: str(o["by"]),
+                                summary: str(o["summary"]), scoreBefore: dbl(o["score_before"]),
+                                scoreAfter: dbl(o["score_after"]), costUsd: dbl(o["cost_usd"]))
+        case "agent_hired":
+            guard let raw = o["agent"], let d = try? JSONSerialization.data(withJSONObject: raw),
+                  let agent = try? JSONDecoder().decode(AgentInfo.self, from: d) else { return .unknown(type: type) }
+            return .agentHired(agent: agent, domain: str(o["domain"]) ?? agent.domains.first ?? "")
         default:
             return .unknown(type: type)
         }
@@ -95,6 +124,7 @@ public enum RunEventDecoder {
         default: return nil
         }
     }
+    static func strs(_ v: Any?) -> [String] { ((v as? [Any]) ?? []).compactMap { str($0) } }
     static func int(_ v: Any?) -> Int? { dbl(v).map { Int($0.rounded()) } }
     static func bool(_ v: Any?) -> Bool? {
         switch v {

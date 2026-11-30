@@ -12,17 +12,20 @@ enum ScreenshotRenderer {
         app.finishLaunching()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        let pages: [(String, SidebarItem)] = [
-            ("run", .run(DemoData.runId)),
-            ("bandit", .bandit),
-            ("team", .team),
-            ("new-run", .newRun),
+        let pages: [(String, SidebarItem, RunPane)] = [
+            ("run", .run(DemoData.runId), .tasks),
+            ("team-graph", .run(DemoData.runId), .team),
+            ("knowledge-graph", .run(DemoData.runId), .knowledge),
+            ("bandit", .bandit, .tasks),
+            ("team", .team, .tasks),
+            ("new-run", .newRun, .tasks),
         ]
         var written: [String] = []
         for (appearanceName, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            for (name, item) in pages {
+            for (name, item, pane) in pages {
                 let model = AppModel(demo: true)
                 model.selection = item
+                model.loadedRuns[DemoData.runId]?.pane = pane
                 let view = MainView(screenshotChrome: true).environment(model).environment(\.controlActiveState, .key)
                 let url = dir.appendingPathComponent("\(name)-\(appearanceName).png")
                 if renderWindow(view, size: NSSize(width: 1400, height: 900), appearance: appearance, to: url, titled: false) {

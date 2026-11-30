@@ -9,13 +9,20 @@ from pathlib import Path
 
 DEFAULT_SETTINGS = {
     "mock": False,
-    "max_cost_usd": 2.0,
-    "max_tasks": 40,
+    "max_cost_usd": 5.0,
+    "max_tasks": 60,
     "user_rating_weight": 3.0,
     "cost_penalty_per_usd": 0.2,
     "max_agent_steps": 10,
     "max_parallel_tasks": 3,
     "text_weight": 0.5,  # 0 = route on task kind only; 1 = on task wording only
+    # Feedback loops between agents
+    "founder_review": True,      # the CTO and Chief Scientist critique the CEO's plan before work starts
+    "hire_experts": True,        # founders hire a domain expert when a task's domain has none on the team
+    "revise_below": 0.8,         # a deliverable scored under this gets a peer critique and a revision
+    "max_revisions": 2,          # critique → revise rounds per task
+    "max_consults": 3,           # ask_colleague calls per task
+    "max_spawned": 2,            # follow-up tasks one agent may add to the task graph
 }
 
 # Task kinds, grouped into families. The app colours each family with one hue range.
@@ -23,6 +30,8 @@ KINDS = [
     {"id": "strategy", "name": "Strategy", "family": "business"},
     {"id": "marketing", "name": "Marketing", "family": "business"},
     {"id": "product", "name": "Product", "family": "business"},
+    {"id": "operations", "name": "Operations", "family": "operations"},
+    {"id": "design", "name": "Design", "family": "design"},
     {"id": "software", "name": "Software", "family": "engineering"},
     {"id": "hardware", "name": "Hardware", "family": "engineering"},
     {"id": "robotics", "name": "Robotics", "family": "engineering"},
@@ -32,6 +41,21 @@ KINDS = [
     {"id": "physics", "name": "Physics", "family": "science"},
 ]
 KIND_IDS = [k["id"] for k in KINDS]
+
+# Fields a task can belong to, beyond its kind. Domain experts carry them in `domains`; the founders hire an
+# expert for a domain nobody covers. Groups are colour families in the app (hired domains pick one too).
+DOMAIN_GROUPS = ["life", "physical", "formal"]
+DOMAINS = [
+    {"id": "neuroscience", "name": "Neuroscience", "group": "life"},
+    {"id": "biology", "name": "Biology", "group": "life"},
+    {"id": "medicine", "name": "Medicine", "group": "life"},
+    {"id": "physics", "name": "Physics", "group": "physical"},
+    {"id": "chemistry", "name": "Chemistry", "group": "physical"},
+    {"id": "materials", "name": "Materials", "group": "physical"},
+    {"id": "energy", "name": "Energy", "group": "physical"},
+    {"id": "mathematics", "name": "Mathematics", "group": "formal"},
+    {"id": "ai", "name": "AI", "group": "formal"},
+]
 
 
 @dataclass(frozen=True)

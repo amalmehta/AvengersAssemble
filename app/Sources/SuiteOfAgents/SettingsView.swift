@@ -109,6 +109,43 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle("Co-founders review the CEO's plan", isOn: $model.settings.founderReview)
+                Toggle("Hire experts for uncovered domains", isOn: $model.settings.hireExperts)
+                LabeledContent("Revise results scored below") {
+                    HStack {
+                        Slider(value: $model.settings.reviseBelow, in: 0...1, step: 0.05).frame(width: 160)
+                        Text(String(format: "%.2f", model.settings.reviseBelow)).monospacedDigit().frame(width: 40, alignment: .trailing)
+                    }
+                }
+                LabeledContent("Revision rounds per task") {
+                    HStack(spacing: 6) {
+                        TextField("", value: $model.settings.maxRevisions, format: .number)
+                            .textFieldStyle(.roundedBorder).frame(width: 80).multilineTextAlignment(.trailing)
+                        Stepper("", value: $model.settings.maxRevisions, in: 0...5).labelsHidden()
+                    }
+                }
+                LabeledContent("Questions to colleagues per task") {
+                    HStack(spacing: 6) {
+                        TextField("", value: $model.settings.maxConsults, format: .number)
+                            .textFieldStyle(.roundedBorder).frame(width: 80).multilineTextAlignment(.trailing)
+                        Stepper("", value: $model.settings.maxConsults, in: 0...10).labelsHidden()
+                    }
+                }
+                LabeledContent("Tasks an agent may add") {
+                    HStack(spacing: 6) {
+                        TextField("", value: $model.settings.maxSpawned, format: .number)
+                            .textFieldStyle(.roundedBorder).frame(width: 80).multilineTextAlignment(.trailing)
+                        Stepper("", value: $model.settings.maxSpawned, in: 0...5).labelsHidden()
+                    }
+                }
+            } header: {
+                Text("Teamwork")
+            } footer: {
+                Text("How the agents work together. A result scored below the bar gets a critique from a peer expert and a revision, up to the set number of rounds. Agents can ask colleagues questions and add follow-up tasks to the plan. Every loop costs API calls; set them to 0 to turn them off.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
                 pathRow("uv path", text: $model.uvOverride, placeholder: "Found automatically", directory: false)
                 pathRow("Engine folder", text: $model.engineDirOverride, placeholder: "Built into the app", directory: true)
                 LabeledContent("Data folder") {

@@ -85,9 +85,25 @@ Decided without asking:
 - The website is a later, separate step and was not built.
 - First live API run on 2026-10-27 ($0.53, capped at $0.50): worked end to end. Saving the first key now turns mock mode off; before, mock stayed on and runs silently used the mock.
 
+Asked and answered (2026-11-30), for the 10–50 person company:
+- Domain experts: a starter bench plus hiring per goal. The founders hire an expert for a domain nobody covers; hires are saved as YAML and stay.
+- Feedback loops: all four. Critique → revise, ask a colleague, agents add tasks, and a shared knowledge graph.
+- Budget: defaults raised to $5 and 60 tasks per run.
+- Founders: CEO, CTO and Chief Scientist; the co-founders critique the CEO's plan before work starts.
+- Every agent is a world-class practitioner in its role; the 11 existing agent files were rewritten to match (approved).
+
+Decided without asking (2026-11-30):
+- Roster of 29 routable agents in seven teams (Founders, Go-to-market, Design, Engineering, Research, Domain experts, Operations) plus the Reviewer. Existing agent IDs and skills kept so past learning carries over; the Hardware Engineer became mechanical-focused and electronics moved to a new Electrical Engineer.
+- Two new task kinds, Design and Operations, each its own colour family (magenta, rose). Domains are a separate task field, not kinds, so hiring can add any field; they're drawn as outlined chips coloured by field group (life, physical, formal sciences).
+- Priors retuned for 29 agents (non-skills Beta(1,6), secondary Beta(1.5,2.5)), and a domain expert in its own domain starts at Beta(10,1); measured in the mock, see SYSTEM-DESIGN.md. With this many agents, learning beyond the priors is slow (58% → 59% best-agent routing over 60 simulated runs).
+- Peer critics and colleagues are routed by the same bandit (never the author); the critic isn't rewarded yet. Revisions continue the author's conversation. The reward is the final score.
+- New default agents are seeded into an existing agents folder once; a deleted default stays deleted.
+- The app gets Team Graph and Knowledge Graph panes in each run and a Teamwork section in Settings. The website still describes the 10-agent team; updating it is a separate step.
+
 
 CHANGELOG:
 
+- 2026-11-30 — grew to a 30-person company of world-class agents (founders, go-to-market, design, engineering, research, domain experts, operations); agents now work in feedback loops: co-founders critique the plan, founders hire domain experts, peer critique → revision, ask a colleague, agents add tasks, shared knowledge graph; Team Graph and Knowledge Graph views; defaults $5 and 60 tasks
 - 2026-10-27 — first live API run; saving the first API key now switches mock mode off
 - 2026-10-13 — created
 - 2026-10-14 — added the website (GitHub Pages landing page) and the v1.0.0 release with a universal Mac download

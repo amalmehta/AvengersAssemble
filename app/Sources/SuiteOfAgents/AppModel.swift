@@ -43,6 +43,12 @@ final class RunState: Identifiable {
     var similar: [String: [SimilarTask]] = [:]
     var selectedTaskID: String?
     var loading = false
+    // The run's graphs: who worked with whom, and the shared knowledge graph.
+    var facts: [Fact] = []
+    var factLinks: [FactLink] = []
+    var interactions: [Interaction] = []
+    /// Tasks, the team graph or the knowledge graph in the run's left pane.
+    var pane: RunPane = .tasks
 
     init(id: String, goal: String, status: String, isLive: Bool, mock: Bool, maxCostUsd: Double, maxTasks: Int) {
         self.id = id; self.goal = goal; self.status = status; self.isLive = isLive
@@ -68,12 +74,20 @@ final class RunState: Identifiable {
             if similar[t.id] == nil { similar[t.id] = r.similar }
         }
         tasksDone = tasks.filter { $0.status == .done || $0.status == .failed }.count
+        facts = detail.facts
+        factLinks = detail.links
+        interactions = detail.interactions
         if let ws = detail.run.workspace, !ws.isEmpty {
             runFolder = URL(fileURLWithPath: ws).deletingLastPathComponent()
         } else {
             runFolder = SuitePaths.runFolder(dataFolder: dataFolder, runId: id)
         }
     }
+}
+
+enum RunPane: String, CaseIterable, Identifiable {
+    case tasks = "Tasks", team = "Team Graph", knowledge = "Knowledge Graph"
+    var id: String { rawValue }
 }
 
 @MainActor
@@ -136,6 +150,12 @@ final class AppModel {
 
     func kindName(_ id: String) -> String {
         kinds.first { $0.id == id }?.name ?? KindCatalog.displayName(id)
+    }
+
+    func domainGroup(_ id: String) -> DomainGroup {
+        let hired = Dictionary(agents.flatMap { a in a.domains.compactMap { d in a.domainGroup.map { (d, $0) } } },
+                               uniquingKeysWith: { a, _ in a })
+        return DomainCatalog.group(of: id, hired: hired)
     }
 
     func kindFamily(_ id: String) -> KindFamily {
@@ -312,6 +332,37 @@ final class AppModel {
             if let reportPath { state.report = readReport(reportPath, state: state) ?? state.report }
         case let .error(message):
             banner = Banner(title: "The engine reported an error", message: message, details: nil)
+        case let .critique(stage, taskId, from, to, verdict, issues, asks, scoreBefore):
+            let text = ([verdict] + issues.map { "Issue: \($0)" } + asks.map { "Ask: \($0)" }).joined(separator: "\n")
+            state.interactions.append(Interaction(id: UUID().uuidString, taskId: taskId,
+                                                  type: stage == "plan" ? "plan_critique" : "critique",
+                                                  src: from, dst: to, text: text, scoreBefore: scoreBefore))
+            if let taskId {
+                note(state, taskId, "text.magnifyingglass", "\(agentName(from)) critiqued it: \(verdict)")
+            }
+        case let .consult(taskId, from, to, question, answer):
+            state.interactions.append(Interaction(id: UUID().uuidString, taskId: taskId, type: "consult",
+                                                  src: from, dst: to, text: question, reply: answer))
+            note(state, taskId, "bubble.left.and.bubble.right", "Asked \(agentName(to)): \(question)")
+        case let .fact(_, fact, links):
+            if !state.facts.contains(where: { $0.id == fact.id }) { state.facts.append(fact) }
+            state.factLinks.append(contentsOf: links)
+        case let .taskRevised(taskId, revision, by, summary, before, after, cost):
+            if let i = state.index(of: taskId) {
+                state.tasks[i].revisions = revision
+                if let summary { state.tasks[i].summary = summary }
+                if let cost { state.tasks[i].costUsd = cost }
+                if let after { state.tasks[i].judgeScore = after }
+            }
+            if let j = state.interactions.lastIndex(where: { $0.taskId == taskId && $0.type == "critique" && $0.src == by }) {
+                state.interactions[j].scoreAfter = after
+            }
+            let delta = [before, after].compactMap { $0 }.map { String(format: "%.2f", $0) }.joined(separator: " → ")
+            note(state, taskId, "arrow.triangle.2.circlepath", "Revision \(revision): \(delta)")
+        case let .agentHired(agent, domain):
+            if !agents.contains(where: { $0.id == agent.id }) { agents = Naming.sortedAgents(agents + [agent]) }
+            state.interactions.append(Interaction(id: UUID().uuidString, type: "hire", src: "ceo", dst: agent.id,
+                                                  text: domain))
         case .unknown, .unparsed:
             break
         }
@@ -480,9 +531,12 @@ final class AppModel {
         runs = DemoData.runs
         bandit = DemoData.bandit
         let s = RunState(id: DemoData.runId, goal: DemoData.goal, status: "done", isLive: false, mock: false,
-                         maxCostUsd: 2.0, maxTasks: 40)
+                         maxCostUsd: 5.0, maxTasks: 60)
         s.tasks = DemoData.tasks
-        s.spentUsd = 1.57
+        s.facts = DemoData.facts
+        s.factLinks = DemoData.factLinks
+        s.interactions = DemoData.interactions
+        s.spentUsd = 3.84
         s.tasksDone = DemoData.tasks.count
         s.report = DemoData.report
         s.samples = DemoData.samples

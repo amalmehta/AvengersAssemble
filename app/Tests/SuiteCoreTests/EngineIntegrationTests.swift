@@ -18,9 +18,11 @@ final class EngineIntegrationTests: XCTestCase {
         let (r, home) = try runner()
         defer { try? FileManager.default.removeItem(at: home) }
         let kinds = try await r.runJSON(["kinds", "--json"], as: [KindInfo].self)
-        XCTAssertEqual(kinds.count, 10)
+        XCTAssertEqual(kinds.map(\.id).sorted(), KindCatalog.defaults.map(\.id).sorted())
         let agents = try await r.runJSON(["agents", "--json"], as: [AgentInfo].self)
         XCTAssertTrue(agents.contains { $0.id == "reviewer" && !$0.routable })
+        XCTAssertGreaterThanOrEqual(agents.filter(\.routable).count, 25)
+        XCTAssertTrue(agents.contains { $0.id == "neuroscientist" && $0.domains == ["neuroscience"] && $0.team == "Domain experts" })
         let bandit = try await r.runJSON(["bandit", "--json"], as: BanditSnapshot.self)
         XCTAssertFalse(bandit.routing.isEmpty)
     }

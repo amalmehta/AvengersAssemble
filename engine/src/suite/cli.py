@@ -9,13 +9,14 @@ from pathlib import Path
 
 from .agents import agents_dir, load_agents
 from .bandit import Bandits
-from .config import KIND_IDS, KINDS, home, load_settings
+from .config import DOMAINS, KIND_IDS, KINDS, home, load_settings
 from .orchestrator import Canceled, Orchestrator
 from .providers import make_provider
 from .store import Store
 
 ICONS = {"run_started": "▶", "plan": "🗺", "task_assigned": "→", "tool_call": "  ·", "agent_text": "  …",
-         "task_finished": "✓", "task_scored": "  ★", "run_finished": "■", "error": "✗"}
+         "task_finished": "✓", "task_scored": "  ★", "run_finished": "■", "error": "✗", "critique": "  ✎",
+         "consult": "  ⇄", "fact": "  ◆", "task_revised": "  ↻", "agent_hired": "＋"}
 
 
 def pretty(event: dict) -> str | None:
@@ -23,11 +24,28 @@ def pretty(event: dict) -> str | None:
     icon = ICONS.get(t, " ")
     if t == "run_started":
         return f"{icon} Run {event['run_id']}{' (offline mock)' if event['mock'] else ''}: {event['goal']}"
+    if t == "plan" and event.get("spawned_by"):
+        return "\n".join(f"  + added task {x['seq']}: [{x['kind']}] {x['title']}" for x in event["tasks"])
     if t == "plan":
         return f"{icon} Round {event['round']} plan:\n" + "\n".join(
             f"   {x['seq']:>2}. [{x['kind']}] {x['title']}" for x in event["tasks"])
     if t == "task_assigned":
-        return f"{icon} {event['agent']} ({event['variant']}) takes a {event['kind']} task"
+        domain = f" in {event['domain']}" if event.get("domain") else ""
+        return f"{icon} {event['agent']} ({event['variant']}) takes a {event['kind']} task{domain}"
+    if t == "critique":
+        where = "the plan" if event["stage"] == "plan" else f"{event['to']}'s work"
+        return f"{icon} {event['from']} critiques {where}: {event['verdict'][:110]}"
+    if t == "consult":
+        return f"{icon} {event['from']} asks {event['to']}: {event['question'][:100]}"
+    if t == "fact":
+        f = event["fact"]
+        rel = "; ".join(f"{l['relation']} {l['dst']}" for l in event.get("links") or [])
+        return f"{icon} {f['type']} {f['id']}: {f['subject']}" + (f" ({rel})" if rel else "")
+    if t == "task_revised":
+        return f"{icon} revision {event['revision']}: {event['score_before']:.2f} → {event['score_after']:.2f}"
+    if t == "agent_hired":
+        a = event["agent"]
+        return f"{icon} Hired {a['name']} for {event['domain']}"
     if t in ("tool_call",):
         return f"{icon} {event['summary']}"
     if t == "agent_text":
@@ -103,13 +121,21 @@ def cmd_show(args) -> int:
     run["report"] = report.read_text() if report.exists() else None
     run["workspace"] = str(run_dir / "workspace")
     tasks = store.tasks(run["id"])
+    graph = {"facts": store.facts(run["id"]), "links": store.fact_links(run["id"]),
+             "interactions": store.interactions(run["id"])}
     if args.json:
-        out({"run": run, "tasks": tasks})
+        out({"run": run, "tasks": tasks, **graph})
     else:
         print(f"{run['goal']}  [{run['status']}, ${run['spent_usd']:.3f}]")
         for t in tasks:
             score = "" if t["judge_score"] is None else f"{t['judge_score']:.2f}"
             print(f" {t['seq']:>2}. [{t['kind']}] {t['title']}  — {t['agent']}/{t['variant']}  {t['status']} {score}")
+        if graph["interactions"]:
+            print("\nTeam graph:")
+            for i in graph["interactions"]:
+                print(f"  {i['src']} —{i['type']}→ {i['dst']}")
+        if graph["facts"]:
+            print(f"\nKnowledge graph: {len(graph['facts'])} facts, {len(graph['links'])} links")
         if run["report"]:
             print("\n" + run["report"])
     return 0
@@ -132,11 +158,13 @@ def cmd_rate(args) -> int:
 def cmd_agents(args) -> int:
     agents = load_agents(home())
     if args.json:
-        out([{k: a[k] for k in ("id", "name", "role", "skills", "variants", "routable", "path")} for a in agents])
+        out([{k: a.get(k) for k in ("id", "name", "role", "team", "skills", "domains", "domain_group", "variants",
+                                     "routable", "hired", "path")} for a in agents])
     else:
         print(f"Agents folder: {agents_dir(home())}")
         for a in agents:
-            print(f" {a['name']:<20} {', '.join(a['skills']):<28} {a['role']}")
+            dom = f" [{', '.join(a['domains'])}]" if a["domains"] else ""
+            print(f" {a.get('team') or '':<16} {a['name']:<36} {', '.join(a['skills']):<28}{dom}")
     return 0
 
 
@@ -154,6 +182,19 @@ def cmd_bandit(args) -> int:
         for kind in snap["kinds"]:
             cells = {r["agent"]: r for r in snap["routing"] if r["kind"] == kind}
             print(f"{kind:<10}" + "".join(f"{cells[a]['mean']:>10.2f}" for a in agents))
+    return 0
+
+
+def cmd_domains(args) -> int:
+    known = {d["id"]: dict(d) for d in DOMAINS}
+    for a in load_agents(home()):
+        for d in a["domains"]:
+            known.setdefault(d, {"id": d, "name": d.title(), "group": a.get("domain_group") or "other"})
+    if args.json:
+        out(list(known.values()))
+    else:
+        for d in known.values():
+            print(f"{d['name']:<20} {d['group']}")
     return 0
 
 
@@ -181,7 +222,8 @@ def main(argv: list[str] | None = None) -> int:
 
     for name, fn, help_ in [("runs", cmd_runs, "List runs"), ("agents", cmd_agents, "List agents"),
                             ("bandit", cmd_bandit, "Show what the bandits have learned"),
-                            ("kinds", cmd_kinds, "List task kinds")]:
+                            ("kinds", cmd_kinds, "List task kinds"),
+                            ("domains", cmd_domains, "List domains the team covers")]:
         sp = sub.add_parser(name, help=help_)
         sp.set_defaults(fn=fn)
     s = sub.add_parser("show", help="Show one run")

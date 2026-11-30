@@ -10,7 +10,7 @@ AvengersAssemble/
 │   ├── INSTRUCTIONS.md          Setup, run, use, test
 │   ├── SYSTEM-DESIGN.md         Architecture, flows, protocol, data, trade-offs, limits
 │   ├── FILE-STRUCTURE.md        This file
-│   └── images/                  App icon, screenshots (light/dark) and the bandit learning chart
+│   └── images/                  App icon, screenshots (light/dark, incl. team and knowledge graphs) and the bandit learning chart
 ├── scripts/
 │   ├── build-app.sh             Builds "build/Avengers Assemble.app" with the engine bundled inside
 │   ├── make-icon.sh             Renders the app icon from its SwiftUI drawing into app/Resources/AppIcon.icns
@@ -21,18 +21,20 @@ AvengersAssemble/
 │   ├── pyproject.toml, uv.lock
 │   ├── src/suite/
 │   │   ├── cli.py               Commands and --json output (the app's interface)
-│   │   ├── orchestrator.py      One run: plan → route → work → judge → review → report
+│   │   ├── orchestrator.py      One run: plan → founders' review → hire → route → work ⇄ team → judge ⇄ critique/revise → review → report
+│   │   ├── knowledge.py         The run's shared knowledge graph: facts, links, contradictions
 │   │   ├── bandit.py            Thompson-sampling routing and variant bandits (kind + wording)
 │   │   ├── similarity.py        TF-IDF similarity between task texts
 │   │   ├── providers.py         Claude API provider and the offline mock
-│   │   ├── tools.py             Workspace file tools and sandboxed Python
+│   │   ├── tools.py             Workspace file tools, sandboxed Python, and the team tools' definitions
 │   │   ├── inputs.py            Prepares uploads: images, PDFs, Office files (sandboxed)
-│   │   ├── store.py             SQLite runs and tasks (the reward log)
-│   │   ├── config.py            Settings, task kinds, model variants, prices, data folder
-│   │   └── agents/              Default agent roster (one YAML per agent) and its loader
+│   │   ├── store.py             SQLite runs, tasks (the reward log), facts, links and interactions
+│   │   ├── config.py            Settings, task kinds, domains, model variants, prices, data folder
+│   │   └── agents/              Default roster: 29 agents + Reviewer (one YAML each), seeding, hiring
 │   └── tests/
 │       ├── test_suite.py        Bandits, tools, sandbox, orchestration, CLI, cancel
 │       ├── test_text_routing.py         Similarity, contextual bandits, routing evidence
+│       ├── test_team_loops.py           Roster, domains, plan review, hiring, critique/revise, consults, new tasks, knowledge graph
 │       ├── test_inputs.py               Uploads: every format, page ranges, sandboxes
 │       └── test_anthropic_provider.py   Real provider against a fake HTTP transport
 └── app/                         SwiftUI Mac app (Swift package)
@@ -42,7 +44,8 @@ AvengersAssemble/
     │   ├── Models.swift         Decoding of engine JSON, display names, icons
     │   ├── Events.swift         Run events and the incremental JSON-lines buffer
     │   ├── EngineRunner.swift   Finds uv and the engine, runs and cancels commands
-    │   ├── Palette.swift        Kind colours: hue families, light and dark
+    │   ├── Palette.swift        Kind and domain colours: hue families, light and dark
+    │   ├── Graphs.swift         Facts, links, interactions; builds and lays out the team and knowledge graphs
     │   ├── Storage.swift        Data folder, settings.json, feedback, Keychain
     │   └── DemoData.swift       Sample data for screenshots
     ├── Sources/SuiteOfAgents/   The app
@@ -51,14 +54,15 @@ AvengersAssemble/
     │   ├── AppModel.swift       App state and engine calls
     │   ├── MainView.swift       Sidebar, drop-anywhere, ⌘V paste, feedback tab
     │   ├── NewRunView.swift     Goal, attachments, Upload, Start
-    │   ├── RunView.swift        Live tasks, ratings, detail, budget, report
-    │   ├── TeamView.swift       Agent cards
+    │   ├── RunView.swift        Live tasks, ratings, detail (with teamwork), budget, report
+    │   ├── GraphView.swift      Team graph and knowledge graph panes
+    │   ├── TeamView.swift       Agent cards, grouped by team
     │   ├── BanditView.swift     Routing heatmap and model chart
     │   ├── SettingsView.swift   Every preference in one place
     │   ├── MarkdownView.swift   Report rendering
     │   ├── Components.swift     Shared views (tags, chips, bars)
     │   └── Screenshots.swift    --screenshots mode
-    └── Tests/SuiteCoreTests/    Decoding, palette, settings, engine integration
+    └── Tests/SuiteCoreTests/    Decoding, palette, settings, graphs, engine integration
 ```
 
 Data created at run time is not in the repo. It lives in `~/Library/Application Support/Avengers Assemble/` (see [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md#where-data-lives)).

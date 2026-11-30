@@ -175,17 +175,25 @@ public struct SuiteTask: Decodable, Identifiable, Hashable, Sendable {
     public var round: Int?
     /// Stored at dispatch by the engine, so past runs can still explain their routing.
     public var routing: RoutingEvidence?
+    /// The specialist field the task needs (e.g. "neuroscience"), or nil for general work.
+    public var domain: String?
+    /// Critique → revise rounds the task went through.
+    public var revisions: Int = 0
+    /// The task whose agent added this one to the plan, if an agent (not the CEO) proposed it.
+    public var spawnedBy: String?
 
     public init(id: String, runId: String? = nil, seq: Int, title: String, description: String? = nil,
                 kind: String, dependsOn: [String] = [], status: TaskStatus = .pending,
                 agent: String? = nil, variant: String? = nil, summary: String? = nil,
                 outputPath: String? = nil, judgeScore: Double? = nil, judgeRationale: String? = nil,
-                userRating: Int? = nil, costUsd: Double? = nil, round: Int? = 1) {
+                userRating: Int? = nil, costUsd: Double? = nil, round: Int? = 1, domain: String? = nil,
+                revisions: Int = 0, spawnedBy: String? = nil) {
         self.id = id; self.runId = runId; self.seq = seq; self.title = title
         self.description = description; self.kind = kind; self.dependsOn = dependsOn
         self.status = status; self.agent = agent; self.variant = variant; self.summary = summary
         self.outputPath = outputPath; self.judgeScore = judgeScore; self.judgeRationale = judgeRationale
         self.userRating = userRating; self.costUsd = costUsd; self.round = round
+        self.domain = domain; self.revisions = revisions; self.spawnedBy = spawnedBy
     }
 
     public init(from decoder: Decoder) throws {
@@ -210,6 +218,9 @@ public struct SuiteTask: Decodable, Identifiable, Hashable, Sendable {
         userRating = c.int("user_rating")
         costUsd = c.double("cost_usd")
         round = c.int("round")
+        domain = c.string("domain").flatMap { $0.isEmpty ? nil : $0 }
+        revisions = c.int("revisions") ?? 0
+        spawnedBy = c.string("spawned_by")
         if let raw = try? c.decodeIfPresent(JSONValue.self, forKey: AnyKey("routing")),
            let obj = raw.foundation as? [String: Any] {
             routing = RoutingEvidence(json: obj)
@@ -261,13 +272,22 @@ public struct RunSummary: Decodable, Identifiable, Hashable, Sendable {
 public struct RunDetail: Decodable, Sendable {
     public var run: RunSummary
     public var tasks: [SuiteTask]
+    public var facts: [Fact] = []
+    public var links: [FactLink] = []
+    public var interactions: [Interaction] = []
 
-    public init(run: RunSummary, tasks: [SuiteTask]) { self.run = run; self.tasks = tasks }
+    public init(run: RunSummary, tasks: [SuiteTask], facts: [Fact] = [], links: [FactLink] = [],
+                interactions: [Interaction] = []) {
+        self.run = run; self.tasks = tasks; self.facts = facts; self.links = links; self.interactions = interactions
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyKey.self)
         run = try c.decode(RunSummary.self, forKey: AnyKey("run"))
         tasks = (try? c.decodeIfPresent([SuiteTask].self, forKey: AnyKey("tasks"))) ?? []
+        facts = (try? c.decodeIfPresent([Fact].self, forKey: AnyKey("facts"))) ?? []
+        links = (try? c.decodeIfPresent([FactLink].self, forKey: AnyKey("links"))) ?? []
+        interactions = (try? c.decodeIfPresent([Interaction].self, forKey: AnyKey("interactions"))) ?? []
     }
 }
 
@@ -316,10 +336,19 @@ public struct AgentInfo: Decodable, Identifiable, Hashable, Sendable {
     public var variants: [String]
     public var routable: Bool
     public var path: String?
+    /// Founders, Go-to-market, Design, Engineering, Research, Domain experts, Operations, Hired experts.
+    public var team: String = ""
+    public var domains: [String] = []
+    public var domainGroup: DomainGroup?
+    /// Hired by the founders during a run, for a domain nobody covered.
+    public var hired = false
 
-    public init(id: String, name: String, role: String, skills: [String], variants: [String], routable: Bool = true, path: String? = nil) {
+    public init(id: String, name: String, role: String, skills: [String], variants: [String], routable: Bool = true,
+                path: String? = nil, team: String = "", domains: [String] = [], domainGroup: DomainGroup? = nil,
+                hired: Bool = false) {
         self.id = id; self.name = name; self.role = role; self.skills = skills
         self.variants = variants; self.routable = routable; self.path = path
+        self.team = team; self.domains = domains; self.domainGroup = domainGroup; self.hired = hired
     }
 
     public init(from decoder: Decoder) throws {
@@ -334,6 +363,10 @@ public struct AgentInfo: Decodable, Identifiable, Hashable, Sendable {
         variants = c.strings("variants")
         routable = c.bool("routable") ?? true
         path = c.string("path")
+        team = c.string("team") ?? ""
+        domains = c.strings("domains")
+        domainGroup = c.string("domain_group").flatMap(DomainGroup.init(rawValue:))
+        hired = c.bool("hired") ?? false
     }
 }
 
@@ -448,17 +481,29 @@ public struct RateResponse: Decodable, Sendable {
 
 public enum Naming {
     static let agentNames: [String: String] = [
-        "ceo": "CEO", "researcher": "Researcher", "marketer": "Marketer",
-        "product": "Product Manager", "swe": "Software Engineer", "hardware": "Hardware Engineer",
-        "robotics": "Robotics Engineer", "ai": "AI Scientist", "math": "Mathematician",
-        "physics": "Physicist", "reviewer": "Reviewer",
+        "ceo": "CEO", "cto": "CTO", "chief-scientist": "Chief Scientist", "researcher": "Research Lead",
+        "marketer": "Growth Marketer", "product": "Product Manager", "swe": "Software Engineer",
+        "hardware": "Hardware Engineer", "robotics": "Robotics Engineer", "ai": "AI Scientist",
+        "math": "Mathematician", "physics": "Physicist", "reviewer": "Reviewer", "electrical": "Electrical Engineer",
     ]
 
-    /// Canonical display order for agents: planner, business, engineering, science, judge.
-    public static let agentOrder = ["ceo", "researcher", "marketer", "product", "swe", "hardware", "robotics", "ai", "math", "physics", "reviewer"]
+    /// Teams in display order: how a 10–50 person company is organised.
+    public static let teamOrder = ["Founders", "Go-to-market", "Design", "Engineering", "Research", "Domain experts",
+                                   "Operations", "Hired experts"]
+
+    /// Display order within the default roster; anyone else sorts by team, then name.
+    public static let agentOrder = ["ceo", "cto", "chief-scientist", "marketer", "product-marketer", "sales", "product",
+                                    "product-designer", "industrial-designer", "swe", "robotics", "hardware",
+                                    "electrical", "embedded", "ai", "researcher", "research-scientist",
+                                    "data-scientist", "physics", "math", "neuroscientist", "biologist", "chemist",
+                                    "materials-scientist", "physician", "energy-scientist", "operator", "finance",
+                                    "supply-chain", "reviewer"]
 
     public static func sortedAgents(_ agents: [AgentInfo]) -> [AgentInfo] {
         agents.sorted { a, b in
+            let ta = teamOrder.firstIndex(of: a.team) ?? 900, tb = teamOrder.firstIndex(of: b.team) ?? 900
+            if a.id == "reviewer" || b.id == "reviewer" { return b.id == "reviewer" && a.id != "reviewer" }
+            if ta != tb { return ta < tb }
             let ia = agentOrder.firstIndex(of: a.id) ?? 999, ib = agentOrder.firstIndex(of: b.id) ?? 999
             return ia != ib ? ia < ib : a.name < b.name
         }
@@ -490,7 +535,26 @@ public enum Naming {
     public static func agentSymbol(_ id: String) -> String {
         switch id {
         case "ceo": return "crown"
+        case "cto": return "server.rack"
+        case "chief-scientist": return "flask"
         case "researcher": return "magnifyingglass"
+        case "research-scientist": return "point.3.connected.trianglepath.dotted"
+        case "data-scientist": return "chart.xyaxis.line"
+        case "product-marketer": return "text.bubble"
+        case "sales": return "briefcase"
+        case "product-designer": return "paintbrush.pointed"
+        case "industrial-designer": return "cube.transparent"
+        case "electrical": return "bolt"
+        case "embedded": return "memorychip"
+        case "neuroscientist": return "brain.head.profile"
+        case "biologist": return "leaf"
+        case "chemist": return "testtube.2"
+        case "materials-scientist": return "square.stack.3d.up"
+        case "physician": return "stethoscope"
+        case "energy-scientist": return "battery.100.bolt"
+        case "operator": return "list.bullet.clipboard"
+        case "finance": return "dollarsign.circle"
+        case "supply-chain": return "shippingbox.and.arrow.backward"
         case "marketer": return "megaphone"
         case "product": return "shippingbox"
         case "swe": return "chevron.left.forwardslash.chevron.right"
@@ -500,7 +564,7 @@ public enum Naming {
         case "math": return "function"
         case "physics": return "atom"
         case "reviewer": return "checkmark.seal"
-        default: return "person.crop.circle"
+        default: return "person.crop.circle.badge.plus"
         }
     }
 

@@ -21,12 +21,16 @@ from dataclasses import dataclass
 
 from .similarity import Similarity, task_text
 
-# Prior (alpha, beta) for an agent on a kind, from its declared skills. With ten agents competing,
-# a flat Beta(1,1) prior lets the luckiest of nine non-specialist draws win too often.
+# Prior (alpha, beta) for an agent on a kind, from its declared skills. With ~30 agents competing, the luckiest
+# of many weak draws wins too often unless non-specialists start well below specialists (measured in the mock:
+# 60% of tasks to a best agent with these values, against 32% with v1's Beta(2.5,1) / Beta(1,2)).
 PRIOR_PRIMARY = (4.0, 1.0)    # the kind is the agent's first-listed skill
-PRIOR_SECONDARY = (2.5, 1.0)  # the kind is one of its other skills
-PRIOR_NONE = (1.0, 2.0)       # not a declared skill: possible, but must earn it
+PRIOR_SECONDARY = (1.5, 2.5)  # the kind is one of its other skills
+PRIOR_NONE = (1.0, 6.0)       # not a declared skill: possible, but must earn it
 PRIOR_FLAT = (1.0, 1.0)
+PRIOR_DOMAIN = (10.0, 1.0)    # a domain expert on a task in its own domain, of a kind it does
+# Kinds that are also domains: a physics task is in the physics domain even when the plan didn't say so.
+KIND_DOMAINS = {"physics": "physics", "ai": "ai", "math": "mathematics"}
 
 
 @dataclass
@@ -72,20 +76,27 @@ class Bandits:
         self.skill_priors = skill_priors
         self.text_weight = min(1.0, max(0.0, text_weight))
         self.agents = {a["id"]: a for a in agents}
+        self.covered = {d for a in agents if a.get("routable", True) for d in a.get("domains") or []}
         self.routing: dict[tuple[str, str], Arm] = {}   # kind-only posteriors (the Bandit view)
         self.variants: dict[tuple[str, str], Arm] = {}
         self.observations: list[Observation] = []
         self.sim = Similarity([])
 
-    def _prior(self, kind: str, agent_id: str) -> tuple[float, float]:
-        skills = self.agents.get(agent_id, {}).get("skills", [])
+    def _prior(self, kind: str, agent_id: str, domain: str | None = None) -> tuple[float, float]:
+        agent = self.agents.get(agent_id, {})
+        skills, domains = agent.get("skills", []), agent.get("domains") or []
         if not self.skill_priors:
             return PRIOR_FLAT
-        if skills and skills[0] == kind:
-            return PRIOR_PRIMARY
-        if kind in skills:
-            return PRIOR_SECONDARY
-        return PRIOR_NONE
+        level = 2 if skills and skills[0] == kind else 1 if kind in skills else 0
+        domain = domain or KIND_DOMAINS.get(kind)
+        if domains and domain:
+            # A domain expert leads on its own field and steps back from everyone else's.
+            level = 3 if domain in domains and level else 2 if domain in domains else max(0, level - 1)
+        elif domains and level == 2:
+            level = 1  # a task with no domain goes to the generalists first
+        elif domain and level == 2 and domain in self.covered:
+            level = 1  # a task in a domain someone on the team specialises in goes to that expert first
+        return [PRIOR_NONE, PRIOR_SECONDARY, PRIOR_PRIMARY, PRIOR_DOMAIN][level]
 
     def _routing_arm(self, kind: str, agent_id: str) -> Arm:
         key = (kind, agent_id)
@@ -124,11 +135,16 @@ class Bandits:
         vec = self.sim.vector(text)
         return [(o, Similarity.cosine(vec, o.vector)) for o in self.observations]
 
-    def agent_arm(self, kind: str, agent_id: str, text: str | None = None) -> Arm:
+    def agent_arm(self, kind: str, agent_id: str, text: str | None = None, domain: str | None = None) -> Arm:
         sims = self._contextual(text)
         if sims is None:
-            return self._routing_arm(kind, agent_id)
-        a, b = self._prior(kind, agent_id)
+            arm = self._routing_arm(kind, agent_id)
+            if not domain:
+                return arm
+            # Same evidence, but the prior for this task's domain.
+            (a0, b0), (a, b) = self._prior(kind, agent_id), self._prior(kind, agent_id, domain)
+            return Arm(alpha=arm.alpha - a0 + a, beta=arm.beta - b0 + b, n=arm.n)
+        a, b = self._prior(kind, agent_id, domain)
         arm = Arm(alpha=a, beta=b)
         t = self.text_weight
         for o, cos in sims:
@@ -149,9 +165,12 @@ class Bandits:
                 arm.update(o.paid, o.weight * ((1 - t) + t * cos))
         return arm
 
-    def choose_agent(self, kind: str, text: str | None = None) -> tuple[str, dict[str, float]]:
-        candidates = [a for a in self.agents.values() if a.get("routable", True)]
-        samples = {a["id"]: self.rng.betavariate(*_ab(self.agent_arm(kind, a["id"], text))) for a in candidates}
+    def choose_agent(self, kind: str, text: str | None = None, domain: str | None = None,
+                     exclude: set[str] | frozenset = frozenset()) -> tuple[str, dict[str, float]]:
+        """Thompson draw over routable agents. `exclude` keeps an author from critiquing or consulting itself."""
+        candidates = [a for a in self.agents.values() if a.get("routable", True) and a["id"] not in exclude]
+        samples = {a["id"]: self.rng.betavariate(*_ab(self.agent_arm(kind, a["id"], text, domain)))
+                   for a in candidates}
         return max(samples, key=samples.get), samples
 
     def choose_variant(self, agent_id: str, text: str | None = None) -> tuple[str, dict[str, float]]:

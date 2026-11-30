@@ -144,6 +144,8 @@ final class PaletteTests: XCTestCase {
         .business: ["strategy", "marketing", "product"],
         .engineering: ["software", "hardware", "robotics"],
         .science: ["research", "ai", "math", "physics"],
+        .design: ["design"],
+        .operations: ["operations"],
     ]
 
     func testEveryKindHasASwatch() {
@@ -217,13 +219,18 @@ final class StorageTests: XCTestCase {
         try Data(#"{"mock": true, "theme": "dusk", "max_tasks": 12}"#.utf8).write(to: url)
         var s = SettingsFile.load(from: url)
         XCTAssertEqual(s.maxTasks, 12)
-        XCTAssertEqual(s.maxCostUsd, 2.0)
+        XCTAssertEqual(s.maxCostUsd, 5.0)
+        XCTAssertTrue(s.founderReview)
+        XCTAssertEqual(s.maxRevisions, 2)
         s.mock = false
+        s.maxConsults = 1
         s.maxCostUsd = 5.5
         try SettingsFile.save(s, to: url)
         let raw = SettingsFile.readRaw(from: url)
         XCTAssertEqual(raw["theme"] as? String, "dusk")
         XCTAssertEqual(raw["mock"] as? Bool, false)
+        XCTAssertEqual(raw["max_consults"] as? Int, 1)
+        XCTAssertEqual(raw["revise_below"] as? Double, 0.8)
         XCTAssertEqual((raw["max_cost_usd"] as? NSNumber)?.doubleValue, 5.5)
         XCTAssertEqual((raw["max_agent_steps"] as? NSNumber)?.intValue, 10)
         XCTAssertEqual((raw["max_parallel_tasks"] as? NSNumber)?.intValue, 3)
@@ -291,5 +298,95 @@ final class StorageTests: XCTestCase {
         try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
         SuitePaths.migrateLegacyDataFolder(in: support)
         XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path))
+    }
+}
+
+
+final class TeamworkTests: XCTestCase {
+    func testTeamworkEventsDecode() {
+        let critique = RunEventDecoder.decode(line: #"{"type":"critique","stage":"task","task_id":"t1","from":"electrical","to":"hardware","verdict":"Vague","issues":["No PSU"],"asks":["Size it"],"score_before":0.5}"#)
+        XCTAssertEqual(critique, .critique(stage: "task", taskId: "t1", from: "electrical", to: "hardware", verdict: "Vague",
+                                           issues: ["No PSU"], asks: ["Size it"], scoreBefore: 0.5))
+        let consult = RunEventDecoder.decode(line: #"{"type":"consult","task_id":"t1","from":"a","to":"b","question":"Q?","answer":"A."}"#)
+        XCTAssertEqual(consult, .consult(taskId: "t1", from: "a", to: "b", question: "Q?", answer: "A."))
+        guard case let .fact(_, fact, links)? = RunEventDecoder.decode(line: #"{"type":"fact","task_id":"t1","fact":{"id":"f_1","type":"number","subject":"Noise","claim":"55 dB","agent":"electrical"},"links":[{"src":"f_1","dst":"f_0","relation":"contradicts"}]}"#) else {
+            return XCTFail("fact")
+        }
+        XCTAssertEqual(fact.subject, "Noise")
+        XCTAssertEqual(links, [FactLink(src: "f_1", dst: "f_0", relation: "contradicts")])
+        let revised = RunEventDecoder.decode(line: #"{"type":"task_revised","task_id":"t1","revision":2,"by":"x","score_before":0.5,"score_after":0.7}"#)
+        XCTAssertEqual(revised, .taskRevised(taskId: "t1", revision: 2, by: "x", summary: nil, scoreBefore: 0.5, scoreAfter: 0.7, costUsd: nil))
+        guard case let .agentHired(agent, domain)? = RunEventDecoder.decode(line: #"{"type":"agent_hired","domain":"marine biology","agent":{"id":"mb","name":"Marine Biologist","team":"Hired experts","skills":["research"],"domains":["marine biology"],"domain_group":"life","hired":true}}"#) else {
+            return XCTFail("hire")
+        }
+        XCTAssertEqual(domain, "marine biology")
+        XCTAssertTrue(agent.hired)
+        XCTAssertEqual(agent.domainGroup, .life)
+    }
+
+    func testTaskAndRunDetailDecodeTeamworkFields() throws {
+        let json = #"{"run":{"id":"r1","goal":"g","status":"done"},"tasks":[{"id":"t1","seq":1,"title":"x","kind":"research","domain":"neuroscience","revisions":2,"spawned_by":"t0"}],"facts":[{"id":"f1","type":"risk","subject":"s","claim":"c"}],"links":[],"interactions":[{"id":"i1","type":"critique","src":"a","dst":"b","score_before":0.4,"score_after":0.6}]}"#
+        let d = try JSONOutput.decode(RunDetail.self, from: Data(json.utf8))
+        XCTAssertEqual(d.tasks[0].domain, "neuroscience")
+        XCTAssertEqual(d.tasks[0].revisions, 2)
+        XCTAssertEqual(d.tasks[0].spawnedBy, "t0")
+        XCTAssertEqual(d.facts.first?.type, "risk")
+        XCTAssertEqual(d.interactions.first?.scoreAfter, 0.6)
+    }
+
+    func testTeamGraphCombinesHandoffsCritiquesConsultsAndSpawns() {
+        let tasks = [
+            SuiteTask(id: "t1", seq: 1, title: "a", kind: "research", agent: "researcher"),
+            SuiteTask(id: "t2", seq: 2, title: "b", kind: "hardware", dependsOn: ["t1"], agent: "hardware"),
+            SuiteTask(id: "t3", seq: 3, title: "c", kind: "research", dependsOn: ["t1"], agent: "biologist", spawnedBy: "t1"),
+        ]
+        let inter = [Interaction(id: "1", taskId: "t2", type: "critique", src: "electrical", dst: "hardware"),
+                     Interaction(id: "2", taskId: "t2", type: "critique", src: "electrical", dst: "hardware"),
+                     Interaction(id: "3", taskId: "t2", type: "consult", src: "hardware", dst: "physics")]
+        let g = GraphBuilder.team(tasks: tasks, interactions: inter, agents: DemoData.agents)
+        XCTAssertEqual(Set(g.nodes.map(\.id)), ["researcher", "hardware", "biologist", "electrical", "physics"])
+        let edges = Dictionary(uniqueKeysWithValues: g.edges.map { ($0.id, $0.count) })
+        XCTAssertEqual(edges["researcher>hardware>handoff"], 1)
+        XCTAssertEqual(edges["researcher>biologist>spawn"], 1)
+        XCTAssertNil(edges["researcher>biologist>handoff"])  // a spawned task's parent link is a spawn, not a hand-off
+        XCTAssertEqual(edges["electrical>hardware>critique"], 2)
+        XCTAssertEqual(edges["hardware>physics>consult"], 1)
+        for n in g.nodes { XCTAssertTrue((0...1).contains(n.x) && (0...1).contains(n.y)) }
+    }
+
+    func testKnowledgeGraphAndContradictions() {
+        let facts = [Fact(id: "a", type: "decision", subject: "Budget", claim: "45 dB"),
+                     Fact(id: "b", type: "number", subject: "Pump", claim: "55 dB")]
+        let links = [FactLink(src: "b", dst: "a", relation: "contradicts"), FactLink(src: "b", dst: "zzz", relation: "supports")]
+        let g = GraphBuilder.knowledge(facts: facts, links: links)
+        XCTAssertEqual(g.edges.count, 1)  // links to unknown facts are dropped
+        XCTAssertEqual(GraphBuilder.contradictions(facts: facts, links: links).map { $0.0.id + $0.1.id }, ["ba"])
+    }
+
+    func testDemoRosterMatchesACompany() {
+        let teams = Set(DemoData.agents.map(\.team))
+        XCTAssertTrue(["Founders", "Go-to-market", "Design", "Engineering", "Research", "Domain experts", "Operations"].allSatisfy(teams.contains))
+        XCTAssertEqual(Naming.sortedAgents(DemoData.agents).first?.id, "ceo")
+        XCTAssertEqual(Naming.sortedAgents(DemoData.agents).last?.id, "reviewer")
+    }
+
+    func testDomainPaletteGroupsAreDistinctAndReadable() {
+        let white = RGB(r: 1, g: 1, b: 1).luminance, darkBg = RGB(hex: 0x1E1E1E).luminance
+        for group in [DomainGroup.life, .physical, .formal] {
+            let ids = DomainCatalog.defaults.filter { $0.group == group }.map(\.id)
+            let range = DomainPalette.groupHueRanges[group]!
+            for id in ids {
+                let s = DomainPalette.swatch(for: id)
+                for c in [s.light, s.dark] { XCTAssertTrue(range.contains(c.hsb.hue), "\(id) hue \(c.hsb.hue)") }
+                XCTAssertGreaterThan((white + 0.05) / (s.light.luminance + 0.05), 2.6, id)
+                XCTAssertGreaterThan((s.dark.luminance + 0.05) / (darkBg + 0.05), 4.5, id)
+            }
+            for i in ids.indices { for j in ids.indices where j > i {
+                let a = DomainPalette.swatch(for: ids[i]).light, b = DomainPalette.swatch(for: ids[j]).light
+                XCTAssertGreaterThanOrEqual(RGB.hueDistance(a.hsb.hue, b.hsb.hue), 14, "\(ids[i]) vs \(ids[j])")
+            } }
+        }
+        XCTAssertEqual(DomainCatalog.group(of: "marine biology", hired: ["marine biology": .life]), .life)
+        XCTAssertEqual(DomainPalette.swatch(for: "marine biology", group: .life), DomainPalette.groupFallback[.life])
     }
 }

@@ -28,6 +28,30 @@ struct KindChip: View {
     }
 }
 
+/// A field of expertise (neuroscience, physics…): outlined, with its group's symbol, so it reads as a
+/// different kind of tag from a task kind.
+struct DomainChip: View {
+    @Environment(AppModel.self) private var model
+    var domain: String
+    var compact = false
+
+    var body: some View {
+        let group = model.domainGroup(domain)
+        let c = Color(nsColor: DomainPalette.nsColor(for: domain, group: group))
+        HStack(spacing: 3) {
+            Image(systemName: group.symbolName).imageScale(.small)
+            Text(DomainCatalog.displayName(domain)).lineLimit(1)
+        }
+        .font(compact ? .caption.weight(.semibold) : .callout.weight(.semibold))
+        .fixedSize()
+        .foregroundStyle(c)
+        .padding(.horizontal, compact ? 6 : 8)
+        .padding(.vertical, compact ? 1 : 2)
+        .overlay(Capsule().strokeBorder(c.opacity(0.7), lineWidth: 1))
+        .help("\(group.displayName): \(DomainCatalog.displayName(domain))")
+    }
+}
+
 /// A neutral capsule (variants, file chips, badges).
 struct Pill: View {
     var text: String

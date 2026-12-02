@@ -8,27 +8,27 @@ from collections import Counter
 import pytest
 import yaml
 
-from suite.agents import DEFAULTS_DIR, agents_dir, load_agents
-from suite.bandit import Bandits
-from suite.cli import main
-from suite.config import DEFAULT_SETTINGS
-from suite.orchestrator import Orchestrator, _append_user_text
-from suite.providers import MockProvider
-from suite.store import Store
+from avengers_assemble.agents import DEFAULTS_DIR, agents_dir, load_agents
+from avengers_assemble.bandit import Bandits
+from avengers_assemble.cli import main
+from avengers_assemble.config import DEFAULT_SETTINGS
+from avengers_assemble.orchestrator import Orchestrator, _append_user_text
+from avengers_assemble.providers import MockProvider
+from avengers_assemble.store import Store
 
 GOAL = "Launch a company selling a home robot that folds laundry"
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("SUITE_HOME", str(tmp_path))
+    monkeypatch.setenv("AVENGERS_HOME", str(tmp_path))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     return tmp_path
 
 
 def run(home, goal=GOAL, provider=None, **settings):
     events = []
-    orch = Orchestrator(provider or MockProvider(seed=2), events.append, suite_home=home, rng=random.Random(2),
+    orch = Orchestrator(provider or MockProvider(seed=2), events.append, avengers_home=home, rng=random.Random(2),
                         settings={**DEFAULT_SETTINGS, "max_parallel_tasks": 1, **settings})
     run_id = orch.run(goal)
     return orch, run_id, events
@@ -218,12 +218,12 @@ def test_append_user_text_keeps_turns_alternating():
 
 
 def test_old_databases_gain_the_new_columns(tmp_path):
-    db = sqlite3.connect(tmp_path / "suite.db")
+    db = sqlite3.connect(tmp_path / "avengers_assemble.db")
     db.executescript("CREATE TABLE tasks (id TEXT PRIMARY KEY, run_id TEXT, seq INTEGER, round INTEGER, title TEXT, "
                      "description TEXT, kind TEXT, depends_on TEXT, status TEXT, agent TEXT, variant TEXT, "
                      "summary TEXT, output_path TEXT, judge_score REAL, judge_rationale TEXT, user_rating INTEGER, "
                      "cost_usd REAL)")
     db.close()
-    store = Store(tmp_path / "suite.db")
+    store = Store(tmp_path / "avengers_assemble.db")
     cols = {r["name"] for r in store.db.execute("PRAGMA table_info(tasks)")}
     assert {"routing", "domain", "revisions", "spawned_by"} <= cols

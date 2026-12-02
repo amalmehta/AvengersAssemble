@@ -28,7 +28,7 @@
     --design: #b82a9e; --operations: #c21f56;
     /* Domain colours (outlined tags): life sciences green, physical blue, formal violet */
     --d-neuroscience: #169416; --d-biology: #16944b; --d-medicine: #16947b; --d-physics: #167294; --d-chemistry: #164d94; --d-materials: #162b94; --d-energy: #231694; --d-mathematics: #441694; --d-ai: #721694;
-    --navy-1: #2a3a6b; --navy-2: #111832; --navy-3: #0a0f20;
+    --navy-1: #1f2840; --navy-2: #18203a; --navy-3: #141a2b;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
@@ -89,7 +89,7 @@
   .hero {
     color: #fff; text-align: center; padding: 128px 0 0; overflow: hidden;
     background:
-      radial-gradient(60% 50% at 50% 30%, rgba(255,255,255,.12), transparent 70%),
+      radial-gradient(60% 50% at 50% 30%, rgba(255,255,255,.06), transparent 70%),
       linear-gradient(180deg, var(--navy-1), var(--navy-2) 55%, var(--navy-3));
   }
   .hero .icon { width: 128px; height: 128px; margin: 0 auto 26px; filter: drop-shadow(0 18px 40px rgba(0,0,0,.45)); }
@@ -211,7 +211,7 @@
 <main id="top">
   <div class="hero">
     <div class="wrap">
-      <img class="icon" src="images/icon.png" alt="Avengers Assemble app icon: a central node joined to six agents" width="128" height="128">
+      <img class="icon" src="images/icon.png" alt="Avengers Assemble app icon: three caped heroes seen from behind, the lead in red in front" width="128" height="128">
       <h1>Avengers Assemble</h1>
       <p>A Mac app that runs a 30-person company of world-class AI agents: founders, marketers, designers, engineers, researchers, domain experts and operators. Give it a goal; they plan it, challenge each other and build on each other's work until it's specific.</p>
       <div class="cta">
@@ -432,7 +432,7 @@ cd AvengersAssemble
 open "build/Avengers Assemble.app"</code></pre>
           <p class="note">Or run the engine on its own, from the command line:</p>
           <pre><code>cd engine
-uv run suite run "Start a drone delivery company" --mock</code></pre>
+uv run avengers-assemble run "Start a drone delivery company" --mock</code></pre>
           <p class="note">Full <a href="https://github.com/amalmehta/AvengersAssemble/blob/main/docs/INSTRUCTIONS.md">instructions</a>, <a href="https://github.com/amalmehta/AvengersAssemble/blob/main/docs/SYSTEM-DESIGN.md">system design</a> and <a href="https://github.com/amalmehta/AvengersAssemble/blob/main/docs/FILE-STRUCTURE.md">file map</a> are on GitHub.</p>
         </div>
       </div>

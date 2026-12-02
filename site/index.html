@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Avengers Assemble</title>
-<meta name="description" content="A Mac app that runs a company of AI agents. Multi-armed bandits learn which agent, on which model, should do each task.">
+<meta name="description" content="A Mac app that runs a 30-person company of world-class AI agents. They critique, question and build on each other's work until it's specific, and multi-armed bandits learn who should do each task.">
 <meta property="og:title" content="Avengers Assemble">
-<meta property="og:description" content="A company of AI agents that learns who should do what.">
+<meta property="og:description" content="A 30-person company of world-class AI agents that work as a team.">
 <meta property="og:image" content="images/icon.png">
 <link rel="icon" type="image/png" href="images/icon.png">
 <style>
@@ -25,6 +25,9 @@
     --strategy: #d63c1e; --marketing: #e8730c; --product: #b58600;
     --software: #2b9348; --hardware: #7a9612; --robotics: #0e9f86;
     --research: #1a8fd0; --ai: #2f64e0; --math: #5a46d6; --physics: #9a3bc9;
+    --design: #b82a9e; --operations: #c21f56;
+    /* Domain colours (outlined tags): life sciences green, physical blue, formal violet */
+    --d-neuroscience: #169416; --d-biology: #16944b; --d-medicine: #16947b; --d-physics: #167294; --d-chemistry: #164d94; --d-materials: #162b94; --d-energy: #231694; --d-mathematics: #441694; --d-ai: #721694;
     --navy-1: #1f2840; --navy-2: #18203a; --navy-3: #141a2b;
     color-scheme: light;
   }
@@ -35,6 +38,8 @@
       --strategy: #ff7058; --marketing: #ff9036; --product: #f2cc3d;
       --software: #5ad27a; --hardware: #b8d94a; --robotics: #4fd8be;
       --research: #5bc0f5; --ai: #6f9bff; --math: #9a8cff; --physics: #cb86f0;
+      --design: #ee7fdb; --operations: #ff6f9a;
+      --d-neuroscience: #94ff94; --d-biology: #94ffc1; --d-medicine: #94ffea; --d-physics: #94e2ff; --d-chemistry: #94c2ff; --d-materials: #94a6ff; --d-energy: #9f94ff; --d-mathematics: #bb94ff; --d-ai: #e294ff;
       color-scheme: dark;
     }
   }
@@ -44,6 +49,8 @@
     --strategy: #ff7058; --marketing: #ff9036; --product: #f2cc3d;
     --software: #5ad27a; --hardware: #b8d94a; --robotics: #4fd8be;
     --research: #5bc0f5; --ai: #6f9bff; --math: #9a8cff; --physics: #cb86f0;
+    --design: #ee7fdb; --operations: #ff6f9a;
+    --d-neuroscience: #94ff94; --d-biology: #94ffc1; --d-medicine: #94ffea; --d-physics: #94e2ff; --d-chemistry: #94c2ff; --d-materials: #94a6ff; --d-energy: #9f94ff; --d-mathematics: #bb94ff; --d-ai: #e294ff;
     color-scheme: dark;
   }
 
@@ -127,7 +134,17 @@
   .t-strategy { --c: var(--strategy); } .t-marketing { --c: var(--marketing); } .t-product { --c: var(--product); }
   .t-software { --c: var(--software); } .t-hardware { --c: var(--hardware); } .t-robotics { --c: var(--robotics); }
   .t-research { --c: var(--research); } .t-ai { --c: var(--ai); } .t-math { --c: var(--math); } .t-physics { --c: var(--physics); }
+  .t-design { --c: var(--design); } .t-operations { --c: var(--operations); }
   .t-judge { --c: var(--ink-3); }
+  .tag.domain { background: transparent; border: 1px solid color-mix(in srgb, var(--c) 75%, transparent); }
+  .tag.domain::before { content: "◆ "; font-size: 10px; }
+  .d-neuroscience { --c: var(--d-neuroscience); } .d-biology { --c: var(--d-biology); } .d-medicine { --c: var(--d-medicine); } .d-physics { --c: var(--d-physics); } .d-chemistry { --c: var(--d-chemistry); } .d-materials { --c: var(--d-materials); } .d-energy { --c: var(--d-energy); } .d-mathematics { --c: var(--d-mathematics); } .d-ai { --c: var(--d-ai); }
+  .teamname { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 44px; }
+  .teamname h3 { font-size: 22px; }
+  .teamname span { color: var(--ink-3); font-size: 15px; }
+  .teamname + .team { margin-top: 14px; }
+  .loops { display: grid; gap: 14px; margin-top: 44px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .loops > * { min-width: 0; }
   .families { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 18px; font-size: 14px; color: var(--ink-3); }
   .families span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; background: var(--c); vertical-align: 0; }
 
@@ -182,6 +199,7 @@
     <a class="brand" href="#top"><img src="images/icon.png" alt="" width="28" height="28">Avengers Assemble</a>
     <nav>
       <a href="#how">How it works</a>
+      <a href="#loops">Teamwork</a>
       <a href="#team">Team</a>
       <a href="#learning">Learning</a>
       <a href="#start">Get started</a>
@@ -195,7 +213,7 @@
     <div class="wrap">
       <img class="icon" src="images/icon.png" alt="Avengers Assemble app icon: three caped heroes seen from behind, the lead in red in front" width="128" height="128">
       <h1>Avengers Assemble</h1>
-      <p>A Mac app that runs a company of AI agents. Give it a goal; a CEO plans the work, and multi-armed bandits learn which specialist, on which Claude model, should do each task.</p>
+      <p>A Mac app that runs a 30-person company of world-class AI agents: founders, marketers, designers, engineers, researchers, domain experts and operators. Give it a goal; they plan it, challenge each other and build on each other's work until it's specific.</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/amalmehta/AvengersAssemble/releases/latest/download/AvengersAssemble.zip">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
@@ -207,7 +225,7 @@
       <div class="shot">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="images/run-dark.png">
-          <img src="images/run-light.png" width="2800" height="1800" alt="A run in Avengers Assemble: the CEO's plan, which agent and model took each task, reviewer scores, your ratings, why each agent was chosen, and the final report">
+          <img src="images/run-light.png" width="2800" height="1800" alt="A run in Avengers Assemble: the plan, which agent and model took each task, reviewer scores, your ratings, the critiques and questions behind a task, and why each agent was chosen">
         </picture>
       </div>
     </div>
@@ -216,14 +234,46 @@
   <section id="how">
     <div class="wrap">
       <div class="eyebrow">How it works</div>
-      <h2>A team that learns who should do what.</h2>
-      <p class="lede">Every task is a small experiment. The result is scored, and the score teaches the next decision, for this run and every run after.</p>
+      <h2>A company that plans, argues and learns.</h2>
+      <p class="lede">Every task is routed to the right expert, checked by the rest of the team, and scored. The scores teach the next decision, for this run and every run after.</p>
       <div class="flow">
-        <div class="step"><h3>The CEO plans</h3><p>Your goal, plus any files you drop in, becomes 4–10 concrete tasks, each with a kind and its dependencies.</p></div>
-        <div class="step"><h3>A bandit picks the agent</h3><p>Thompson sampling chooses a specialist from what the task's kind and wording have earned before.</p></div>
-        <div class="step"><h3>A second bandit picks the model</h3><p>Opus, Sonnet or Haiku, paying for cost, so a cheaper model that's nearly as good wins over time.</p></div>
-        <div class="step"><h3>Agents do the work</h3><p>They search the web, read your PDFs and images, write files and run sandboxed Python, several tasks at once.</p></div>
-        <div class="step"><h3>A reviewer scores it</h3><p>Every result gets 0 to 1. Your 👍 or 👎 overrides the score and counts three times as much.</p></div>
+        <div class="step"><h3>The founders plan</h3><p>The CEO turns your goal and files into 6–12 tasks. The CTO and Chief Scientist critique the plan, and the CEO revises it.</p></div>
+        <div class="step"><h3>They hire what's missing</h3><p>If a task needs a field nobody covers, say marine biology, the founders hire a world-class expert for it, who stays on the team.</p></div>
+        <div class="step"><h3>Bandits pick who and on what</h3><p>Thompson sampling picks the expert from the task's kind, field and wording, then Opus, Sonnet or Haiku, paying for cost.</p></div>
+        <div class="step"><h3>Agents work together</h3><p>They search the web, read your files and run sandboxed Python, ask each other questions, share a knowledge graph and add tasks.</p></div>
+        <div class="step"><h3>Critique, then revise</h3><p>A reviewer scores every result. Below the bar, a peer expert critiques it and the author revises. Your 👍 or 👎 counts three times.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="loops">
+    <div class="wrap">
+      <div class="eyebrow">Teamwork</div>
+      <h2>Experts who push each other to be specific.</h2>
+      <p class="lede">A first draft is usually generic. Each of these loops asks for the part number, the source or the number checked in Python, and makes disagreements visible.</p>
+      <div class="loops">
+        <div class="feature"><div class="glyph">🧭</div><h3>Founders review the plan</h3><p>The CTO and Chief Scientist critique the CEO's plan from their side of the company before any work starts.</p></div>
+        <div class="feature"><div class="glyph">🔁</div><h3>Peer critique and revision</h3><p>A result scored under 0.8 goes to another expert for critique, then back to its author, who revises it with everything it already knows.</p></div>
+        <div class="feature"><div class="glyph">💬</div><h3>Ask a colleague</h3><p>Mid-task, the robotics engineer can ask the electrical engineer about motor drivers. The best-suited colleague answers.</p></div>
+        <div class="feature"><div class="glyph">🕸️</div><h3>A shared knowledge graph</h3><p>Agents record decisions, numbers, assumptions and risks, link them, and flag contradictions for the founders to resolve.</p></div>
+        <div class="feature"><div class="glyph">➕</div><h3>New tasks as they're found</h3><p>When work uncovers something that must be done, the agent adds it to the plan and it's routed like any other task.</p></div>
+        <div class="feature"><div class="glyph">🎚️</div><h3>You set how hard they try</h3><p>Every loop has a limit in Settings, and every run stops at its dollar cap.</p></div>
+      </div>
+      <div class="screens">
+        <figure>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="images/team-graph-dark.png">
+            <img src="images/team-graph-light.png" width="2800" height="1800" loading="lazy" alt="Team graph of a run: who handed work to, critiqued, asked or hired whom, with the exchanges behind each edge">
+          </picture>
+          <figcaption>The team graph: who handed work to, critiqued, asked or hired whom.</figcaption>
+        </figure>
+        <figure>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="images/knowledge-graph-dark.png">
+            <img src="images/knowledge-graph-light.png" width="2800" height="1800" loading="lazy" alt="Knowledge graph of a run: decisions, numbers, assumptions, findings and risks, linked, with a flagged contradiction">
+          </picture>
+          <figcaption>The knowledge graph: what the team decided and measured, and where it disagrees.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
@@ -231,25 +281,69 @@
   <section id="team">
     <div class="wrap">
       <div class="eyebrow">The team</div>
-      <h2>Ten specialists and a reviewer.</h2>
-      <p class="lede">Each agent is a YAML file you can edit: its role, skills, allowed models and prompt. Add a file to add an agent.</p>
+      <h2>29 world-class experts and a reviewer.</h2>
+      <p class="lede">Organised like a 10–50 person Bay Area start-up. Each agent is a YAML file you can edit: its team, role, skills, fields, allowed models and prompt. Add a file to add an agent.</p>
       <div class="families">
         <span style="--c: var(--marketing)">Business</span>
+        <span style="--c: var(--design)">Design</span>
         <span style="--c: var(--software)">Engineering</span>
         <span style="--c: var(--ai)">Science</span>
+        <span style="--c: var(--operations)">Operations</span>
+        <span style="--c: var(--d-biology)">◆ Fields: life, physical and formal sciences</span>
       </div>
+      <div class="teamname"><h3>Founders</h3><span>3 · Plan the work, critique the plan, hire.</span></div>
       <div class="team">
-        <div class="agent"><h3>CEO</h3><p>Sets direction, plans the company's work and writes the final report.</p><div class="tags"><span class="tag t-strategy">Strategy</span></div></div>
-        <div class="agent"><h3>Researcher</h3><p>Finds facts, prior art, competitors and market numbers, with sources.</p><div class="tags"><span class="tag t-research">Research</span><span class="tag t-strategy">Strategy</span></div></div>
-        <div class="agent"><h3>Marketer</h3><p>Positioning, messaging, channels, launch plans and copy.</p><div class="tags"><span class="tag t-marketing">Marketing</span></div></div>
+        <div class="agent"><h3>CEO</h3><p>Co-founder. Sets direction, plans the company&#x27;s work, hires, and writes the final report.</p><div class="tags"><span class="tag t-strategy">Strategy</span><span class="tag t-operations">Operations</span></div></div>
+        <div class="agent"><h3>CTO</h3><p>Co-founder. Technical direction, architecture, build-vs-buy and engineering risk.</p><div class="tags"><span class="tag t-software">Software</span><span class="tag t-hardware">Hardware</span><span class="tag t-ai">AI</span></div></div>
+        <div class="agent"><h3>Chief Scientist</h3><p>Co-founder. Scientific direction across domains: what is physically and biologically possible, and how to prove it.</p><div class="tags"><span class="tag t-research">Research</span><span class="tag t-ai">AI</span><span class="tag t-physics">Physics</span></div></div>
+      </div>
+      <div class="teamname"><h3>Go-to-market</h3><span>4 · Customers, positioning, sales, product.</span></div>
+      <div class="team">
+        <div class="agent"><h3>Growth Marketer</h3><p>Acquisition channels, funnels, experiments and launch plans.</p><div class="tags"><span class="tag t-marketing">Marketing</span></div></div>
+        <div class="agent"><h3>Product Marketing Lead</h3><p>Positioning, messaging, pricing pages, competitive narrative and launch.</p><div class="tags"><span class="tag t-marketing">Marketing</span><span class="tag t-product">Product</span></div></div>
+        <div class="agent"><h3>Head of Sales and Partnerships</h3><p>Who buys, how they buy, pipeline, pricing negotiations, partnerships and channel deals.</p><div class="tags"><span class="tag t-marketing">Marketing</span><span class="tag t-strategy">Strategy</span></div></div>
         <div class="agent"><h3>Product Manager</h3><p>Turns goals into product specs, user stories, priorities and roadmaps.</p><div class="tags"><span class="tag t-product">Product</span><span class="tag t-strategy">Strategy</span></div></div>
+      </div>
+      <div class="teamname"><h3>Design</h3><span>2 · Software and physical product design.</span></div>
+      <div class="team">
+        <div class="agent"><h3>Product Designer</h3><p>User research, flows, interaction and visual design for software.</p><div class="tags"><span class="tag t-design">Design</span><span class="tag t-product">Product</span></div></div>
+        <div class="agent"><h3>Industrial Designer</h3><p>Form, ergonomics, materials, finishes and design for manufacture of physical products.</p><div class="tags"><span class="tag t-design">Design</span><span class="tag t-hardware">Hardware</span></div></div>
+      </div>
+      <div class="teamname"><h3>Engineering</h3><span>5 · Software, robotics, mechanical, electrical, firmware.</span></div>
+      <div class="team">
         <div class="agent"><h3>Software Engineer</h3><p>Designs and writes working software, and tests it.</p><div class="tags"><span class="tag t-software">Software</span><span class="tag t-ai">AI</span></div></div>
-        <div class="agent"><h3>Hardware Engineer</h3><p>Electronics, mechanical design, components, BOMs and manufacturing.</p><div class="tags"><span class="tag t-hardware">Hardware</span><span class="tag t-robotics">Robotics</span></div></div>
         <div class="agent"><h3>Robotics Engineer</h3><p>Kinematics, control, perception and robot system design.</p><div class="tags"><span class="tag t-robotics">Robotics</span><span class="tag t-hardware">Hardware</span><span class="tag t-ai">AI</span></div></div>
-        <div class="agent"><h3>AI Scientist</h3><p>Machine learning models, data, training and evaluation plans.</p><div class="tags"><span class="tag t-ai">AI</span><span class="tag t-research">Research</span><span class="tag t-software">Software</span></div></div>
-        <div class="agent"><h3>Mathematician</h3><p>Proofs, models, optimization and quantitative analysis.</p><div class="tags"><span class="tag t-math">Math</span><span class="tag t-physics">Physics</span></div></div>
-        <div class="agent"><h3>Physicist</h3><p>Physical modelling, feasibility, energy, materials and first-principles estimates.</p><div class="tags"><span class="tag t-physics">Physics</span><span class="tag t-math">Math</span><span class="tag t-hardware">Hardware</span></div></div>
-        <div class="agent"><h3>Reviewer</h3><p>Scores every result from 0 to 1. Its score is the bandits' reward.</p><div class="tags"><span class="tag t-judge">Judge · not routed</span></div></div>
+        <div class="agent"><h3>Hardware Engineer</h3><p>Mechanical design, enclosures, mechanisms, tolerances, BOMs and manufacturing.</p><div class="tags"><span class="tag t-hardware">Hardware</span><span class="tag t-robotics">Robotics</span></div></div>
+        <div class="agent"><h3>Electrical Engineer</h3><p>Circuits, power, motor drives, sensors, PCBs, EMC and electrical safety.</p><div class="tags"><span class="tag t-hardware">Hardware</span><span class="tag t-robotics">Robotics</span><span class="tag t-physics">Physics</span></div></div>
+        <div class="agent"><h3>Embedded and Firmware Engineer</h3><p>Microcontrollers, firmware, real-time control, drivers and device connectivity.</p><div class="tags"><span class="tag t-software">Software</span><span class="tag t-hardware">Hardware</span><span class="tag t-robotics">Robotics</span></div></div>
+      </div>
+      <div class="teamname"><h3>Research</h3><span>4 · Cross-domain research, AI and data.</span></div>
+      <div class="team">
+        <div class="agent"><h3>AI Scientist</h3><p>Machine learning models, data, training and evaluation plans.</p><div class="tags"><span class="tag domain d-ai">AI</span><span class="tag t-ai">AI</span><span class="tag t-research">Research</span><span class="tag t-software">Software</span></div></div>
+        <div class="agent"><h3>Research Lead</h3><p>Finds facts, prior art, competitors and market numbers, with sources.</p><div class="tags"><span class="tag t-research">Research</span><span class="tag t-strategy">Strategy</span></div></div>
+        <div class="agent"><h3>Cross-domain Research Scientist</h3><p>Connects methods and results across fields; literature synthesis and experiment design.</p><div class="tags"><span class="tag t-research">Research</span><span class="tag t-math">Math</span><span class="tag t-physics">Physics</span></div></div>
+        <div class="agent"><h3>Data Scientist</h3><p>Statistics, forecasting, experiments, metrics and data pipelines.</p><div class="tags"><span class="tag t-math">Math</span><span class="tag t-ai">AI</span><span class="tag t-research">Research</span></div></div>
+      </div>
+      <div class="teamname"><h3>Domain experts</h3><span>8 · Deep in one field; they lead on tasks in it.</span></div>
+      <div class="team">
+        <div class="agent"><h3>Physicist</h3><p>Physical modelling, feasibility, energy, materials and first-principles estimates.</p><div class="tags"><span class="tag domain d-physics">Physics</span><span class="tag t-physics">Physics</span><span class="tag t-math">Math</span><span class="tag t-hardware">Hardware</span></div></div>
+        <div class="agent"><h3>Mathematician</h3><p>Proofs, models, optimization and quantitative analysis.</p><div class="tags"><span class="tag domain d-mathematics">Mathematics</span><span class="tag t-math">Math</span><span class="tag t-physics">Physics</span></div></div>
+        <div class="agent"><h3>Neuroscientist</h3><p>Brain and nervous system: neural recording, BCIs, cognition, neurotech and the literature behind them.</p><div class="tags"><span class="tag domain d-neuroscience">Neuroscience</span><span class="tag t-research">Research</span><span class="tag t-ai">AI</span></div></div>
+        <div class="agent"><h3>Biologist</h3><p>Molecular, cell and synthetic biology; wet-lab feasibility, assays and biotech development.</p><div class="tags"><span class="tag domain d-biology">Biology</span><span class="tag t-research">Research</span></div></div>
+        <div class="agent"><h3>Chemist</h3><p>Chemistry and chemical engineering: reactions, processes, scale-up and safety.</p><div class="tags"><span class="tag domain d-chemistry">Chemistry</span><span class="tag t-research">Research</span><span class="tag t-physics">Physics</span></div></div>
+        <div class="agent"><h3>Materials Scientist</h3><p>Materials selection, properties, processing, failure and cost.</p><div class="tags"><span class="tag domain d-materials">Materials</span><span class="tag t-research">Research</span><span class="tag t-hardware">Hardware</span><span class="tag t-physics">Physics</span></div></div>
+        <div class="agent"><h3>Physician Scientist</h3><p>Clinical medicine, patient safety, clinical trials and medical device and drug regulation.</p><div class="tags"><span class="tag domain d-medicine">Medicine</span><span class="tag t-research">Research</span><span class="tag t-strategy">Strategy</span></div></div>
+        <div class="agent"><h3>Energy and Climate Scientist</h3><p>Batteries, power systems, renewables, grid and climate impact.</p><div class="tags"><span class="tag domain d-energy">Energy</span><span class="tag t-physics">Physics</span><span class="tag t-hardware">Hardware</span><span class="tag t-research">Research</span></div></div>
+      </div>
+      <div class="teamname"><h3>Operations</h3><span>3 · Hiring, finance, supply chain.</span></div>
+      <div class="team">
+        <div class="agent"><h3>Generalist Operator</h3><p>Chief of staff: hiring plans, processes, legal and compliance basics, vendors and getting things done.</p><div class="tags"><span class="tag t-operations">Operations</span><span class="tag t-strategy">Strategy</span></div></div>
+        <div class="agent"><h3>Head of Finance</h3><p>Financial models, fundraising, budgets, pricing economics and runway.</p><div class="tags"><span class="tag t-operations">Operations</span><span class="tag t-math">Math</span><span class="tag t-strategy">Strategy</span></div></div>
+        <div class="agent"><h3>Supply Chain and Manufacturing Lead</h3><p>Suppliers, contract manufacturing, logistics, quality and landed cost.</p><div class="tags"><span class="tag t-operations">Operations</span><span class="tag t-hardware">Hardware</span></div></div>
+      </div>
+      <div class="teamname"><h3>Review</h3><span>Scores every result; not routed.</span></div>
+      <div class="team">
+        <div class="agent"><h3>Reviewer</h3><p>Scores every result from 0 to 1 and lists what would make it better. Its score is the bandits&#x27; reward.</p><div class="tags"><span class="tag t-judge">Judge · not routed</span></div></div>
       </div>
     </div>
   </section>
@@ -257,25 +351,25 @@
   <section id="learning">
     <div class="wrap">
       <div class="eyebrow">Learning</div>
-      <h2>It gets better the more you use it.</h2>
-      <p class="lede">Routing reads what a task says, not just its kind, so a "battery" task filed under hardware can go to the physicist. In simulation, that sends more work to the right agent.</p>
+      <h2>Routes well from the first run.</h2>
+      <p class="lede">Each agent's skills and fields decide where work goes from the start, so the neuroscience task goes to the neuroscientist. Results, your ratings and what a task says refine it from there.</p>
       <div class="split">
         <div class="chart">
           <picture>
             <source media="(prefers-color-scheme: dark)" srcset="images/bandit-learning-dark.png">
-            <img src="images/bandit-learning-light.png" width="1600" height="720" alt="Line chart: share of tasks routed to the best agent over 60 offline runs. Routing on kind and task wording reaches 50%, kind-only routing 43%, kind-only with flat priors 33%.">
+            <img src="images/bandit-learning-light.png" width="1600" height="720" alt="Line chart: share of tasks routed to a best agent over 60 offline runs with 29 agents. Routing on kind and task wording holds at about 59%, kind-only routing about 55%, kind-only with flat priors about 16%.">
           </picture>
         </div>
         <div>
           <table>
             <thead><tr><th>Routing</th><th class="num">Runs 1–10</th><th class="num">Runs 41–60</th></tr></thead>
             <tbody>
-              <tr><td>Kind + task wording (default)</td><td class="num">35%</td><td class="num"><strong>50%</strong></td></tr>
-              <tr><td>Kind only</td><td class="num">36%</td><td class="num">43%</td></tr>
-              <tr><td>Kind only, flat priors</td><td class="num">13%</td><td class="num">33%</td></tr>
+              <tr><td>Kind + task wording (default)</td><td class="num">58%</td><td class="num"><strong>59%</strong></td></tr>
+              <tr><td>Kind only</td><td class="num">56%</td><td class="num">54%</td></tr>
+              <tr><td>Kind only, flat priors</td><td class="num">10%</td><td class="num">16%</td></tr>
             </tbody>
           </table>
-          <p class="note">Share of tasks routed to the best agent, mean of 4 offline simulations of 60 runs each. The gain from wording appears once there's history to learn from. Details in the <a href="https://github.com/amalmehta/AvengersAssemble/blob/main/docs/SYSTEM-DESIGN.md">system design</a>.</p>
+          <p class="note">Share of tasks routed to a best agent with the 29-agent team, mean of 4 offline simulations of 60 runs each. With this many agents, the declared skills and fields do most of the work; without them, routing barely finds the right expert in 60 runs. Details in the <a href="https://github.com/amalmehta/AvengersAssemble/blob/main/docs/SYSTEM-DESIGN.md">system design</a>.</p>
         </div>
       </div>
     </div>

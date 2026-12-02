@@ -54,13 +54,20 @@ public enum AvengersPaths {
 /// The engine-facing preferences stored in `<data folder>/settings.json`.
 public struct EngineSettings: Equatable, Sendable {
     public var mock: Bool = true
-    public var maxCostUsd: Double = 2.0
-    public var maxTasks: Int = 40
+    public var maxCostUsd: Double = 5.0
+    public var maxTasks: Int = 60
     public var userRatingWeight: Double = 3.0
     public var costPenaltyPerUsd: Double = 0.2
     public var maxAgentSteps: Int = 10
     public var maxParallelTasks: Int = 3
     public var textWeight: Double = 0.5
+    // Feedback loops between agents
+    public var founderReview: Bool = true
+    public var hireExperts: Bool = true
+    public var reviseBelow: Double = 0.8
+    public var maxRevisions: Int = 2
+    public var maxConsults: Int = 3
+    public var maxSpawned: Int = 2
 
     public init() {}
 
@@ -73,13 +80,21 @@ public struct EngineSettings: Equatable, Sendable {
         if let v = (o["max_agent_steps"] as? NSNumber)?.intValue { maxAgentSteps = v }
         if let v = (o["max_parallel_tasks"] as? NSNumber)?.intValue { maxParallelTasks = v }
         if let v = (o["text_weight"] as? NSNumber)?.doubleValue { textWeight = v }
+        if let v = o["founder_review"] as? Bool { founderReview = v }
+        if let v = o["hire_experts"] as? Bool { hireExperts = v }
+        if let v = (o["revise_below"] as? NSNumber)?.doubleValue { reviseBelow = v }
+        if let v = (o["max_revisions"] as? NSNumber)?.intValue { maxRevisions = v }
+        if let v = (o["max_consults"] as? NSNumber)?.intValue { maxConsults = v }
+        if let v = (o["max_spawned"] as? NSNumber)?.intValue { maxSpawned = v }
     }
 
     public var json: [String: Any] {
         ["mock": mock, "max_cost_usd": maxCostUsd, "max_tasks": maxTasks,
          "user_rating_weight": userRatingWeight, "cost_penalty_per_usd": costPenaltyPerUsd,
          "max_agent_steps": maxAgentSteps, "max_parallel_tasks": maxParallelTasks,
-         "text_weight": textWeight]
+         "text_weight": textWeight, "founder_review": founderReview, "hire_experts": hireExperts,
+         "revise_below": reviseBelow, "max_revisions": maxRevisions, "max_consults": maxConsults,
+         "max_spawned": maxSpawned]
     }
 }
 

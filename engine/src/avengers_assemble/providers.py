@@ -49,7 +49,7 @@ class Provider:
     name = "base"
 
     def create(self, variant: Variant, system: str, messages: list[dict], *, purpose: str,
-               tools: bool = False, json_schema: dict | None = None, meta: dict | None = None) -> Reply:
+               tools: bool | list[dict] = False, json_schema: dict | None = None, meta: dict | None = None) -> Reply:
         raise NotImplementedError
 
 
@@ -71,7 +71,8 @@ class AnthropicProvider(Provider):
         if output_config:
             params["output_config"] = output_config
         if tools:
-            params["tools"] = [*TOOL_DEFS, {"type": variant.web_search_tool, "name": "web_search", "max_uses": 5}]
+            defs = tools if isinstance(tools, list) else TOOL_DEFS
+            params["tools"] = [*defs, {"type": variant.web_search_tool, "name": "web_search", "max_uses": 5}]
         if variant.model != "claude-haiku-4-5":
             # If a safety classifier declines, the API re-runs the request on its recommended fallback model.
             params["betas"] = [FALLBACK_BETA]
@@ -138,7 +139,16 @@ TASK_TEMPLATES = {
     "ai": ("Design the AI system", "Model choice, data strategy, compute estimate and evaluation plan."),
     "physics": ("Check the physics", "First-principles feasibility: energy, forces, materials, with units."),
     "math": ("Build the quantitative model", "Unit economics or optimisation model, verified numerically."),
+    "design": ("Design the product experience", "User flows, key screens or form factor, with states and rationale."),
+    "operations": ("Plan the first hires and operations", "Hiring plan, processes, vendors and a 90-day budget."),
 }
+# Words in a goal → the domain a mock plan gives its science task. "marine" has no expert on the default team,
+# so a mock run on an ocean goal shows the founders hiring one.
+KEYWORD_DOMAINS = {"neuro": "neuroscience", "brain": "neuroscience", "cell": "biology", "protein": "biology",
+                   "patient": "medicine", "clinic": "medicine", "battery": "energy", "solar": "energy",
+                   "material": "materials", "chemi": "chemistry", "ocean": "marine biology", "marine": "marine biology"}
+CONSULT_EXPERTISE = {"robotics": "electrical engineering", "hardware": "materials science", "ai": "data science",
+                     "design": "product management", "software": "embedded firmware", "physics": "energy"}
 # Alternative tasks of the same kind whose wording calls for a different expert than the kind's
 # specialist: the kind label alone is too coarse to route them well. The mock judge knows this.
 HIDDEN_EXPERT_TEMPLATES = {
@@ -152,6 +162,8 @@ HIDDEN_EXPERT_TEMPLATES = {
     "ai": ("Model the compute and pricing economics", "Forecast inference compute cost and the pricing that covers it."),
     "physics": ("Design the drive motor and battery", "Motor torque and battery energy with thermal limits, in units."),
     "math": ("Research prior proofs and competitor methods", "Literature and competitor survey of existing methods, with sources."),
+    "design": ("Design the onboarding screens", "Onboarding flow and screens for first-time users, with states."),
+    "operations": ("Forecast the operating budget", "Monthly operating budget and headcount forecast for year one."),
 }
 HIDDEN_EXPERTS = {  # word in the task → the agent who is actually best at it
     "competitor": "researcher", "gripper": "robotics", "manipulator": "robotics", "pricing": "math",
@@ -212,6 +224,8 @@ class MockProvider(Provider):
     def _plan(self, messages, meta):
         goal = meta.get("goal", "").lower()
         kinds = ["strategy", "research", "product"]
+        if meta.get("revision"):  # the CEO's revision after the co-founders' critique adds a design task
+            kinds.append("design")
         for kind, words in KEYWORD_KINDS.items():
             if any(re.search(rf"\b{w}", goal) for w in words) and kind not in kinds:
                 kinds.append(kind)
@@ -222,8 +236,37 @@ class MockProvider(Provider):
             alt = zlib.crc32(f"{goal}|{kind}".encode()) % 2 == 1
             title, desc = (HIDDEN_EXPERT_TEMPLATES if alt else TASK_TEMPLATES)[kind]
             deps = [] if kind in ("strategy", "research") else [1]
-            tasks.append({"title": title, "description": desc, "kind": kind, "depends_on": [d for d in deps if d < i]})
+            tasks.append({"title": title, "description": desc, "kind": kind, "domain": "",
+                          "depends_on": [d for d in deps if d < i]})
+        domain = next((d for w, d in KEYWORD_DOMAINS.items() if w in goal), None)
+        if domain:
+            tasks.append({"title": f"Review the {domain} science", "description": f"What {domain} says is possible, "
+                          "with primary sources and the decisive experiment.", "kind": "research", "domain": domain,
+                          "depends_on": []})
         return self._text(json.dumps({"tasks": tasks}))
+
+    def _critique(self, messages, meta):
+        if meta.get("stage") == "plan":
+            data = {"verdict": "Sound start, but too vague to execute.",
+                    "issues": ["No task owns the user experience.", "Success metrics are missing."],
+                    "asks": ["Add a design task.", "Give each task a measurable deliverable."]}
+        else:
+            data = {"verdict": "Needs specifics before anyone could act on it.",
+                    "issues": ["Key numbers are assumptions without sources."],
+                    "asks": ["Replace each assumption with a sourced number or a check in run_python."]}
+        return self._text(json.dumps(data))
+
+    def _hire(self, messages, meta):
+        domain = meta.get("domain", "science")
+        title = " ".join(w.capitalize() for w in domain.split())
+        return self._text(json.dumps({
+            "name": f"{title} Expert", "role": f"World-class depth in {domain}.", "skills": ["research"],
+            "group": "life" if "bio" in domain else "physical",
+            "system": f"You are a world-class {domain} expert. You cite primary literature and quantify."}))
+
+    def _consult(self, messages, meta):
+        return self._text(f"Short answer from the {meta.get('to', 'colleague')}: budget 20% margin, verify with a "
+                          "bench test, and use a part with a public datasheet. Confidence: medium.")
 
     def _review(self, messages, meta):
         if meta.get("round", 2) >= 3:
@@ -232,25 +275,39 @@ class MockProvider(Provider):
         return self._text(json.dumps({"done": False, "reason": "Two gaps remain.", "tasks": tasks}))
 
     def _work(self, messages, meta):
+        """A scripted agent: opens an upload, checks numbers, asks a colleague, records facts, writes the
+        deliverable, sometimes proposes a follow-up task, then summarises. A revision request rewrites the file."""
         kind, title, slug = meta.get("kind", "strategy"), meta.get("title", "Task"), meta.get("slug", "task")
-        turns = sum(1 for m in messages if m["role"] == "assistant")
-        numeric = kind in ("math", "physics", "software", "ai", "robotics")
-        # Open an upload (a PDF or image if there is one) before doing anything else.
-        listed = re.findall(r"^(inputs/.+?)\s*$", messages[0]["content"], re.M) if messages else []
-        listed.sort(key=lambda f: not re.search(r"\.(pdf|png|jpe?g|gif|webp|heic)$", f, re.I))
-        first_input = re.match(r"(.+)", listed[0]) if listed else None
-        seen = self._seen_inputs(messages)
-        if turns == 0 and first_input:
+        first = messages[0]["content"] if messages and isinstance(messages[0]["content"], str) else ""
+        revision_at = max((i for i, m in enumerate(messages) if m["role"] == "user" and "Revision request" in
+                           json.dumps(m["content"])), default=None)
+        start = revision_at if revision_at is not None else 0
+        turn = sum(1 for m in messages[start:] if m["role"] == "assistant")
+        steps = ["write", "summary"] if revision_at is not None else self._steps(kind, meta, first)
+        step = steps[min(turn, len(steps) - 1)]
+        tid = f"toolu_mock_{self.rng.randrange(10**8)}"
+        if step == "read":
+            listed = re.findall(r"^(inputs/.+?)\s*$", first, re.M)
+            listed.sort(key=lambda f: not re.search(r"\.(pdf|png|jpe?g|gif|webp|heic)$", f, re.I))
             return [{"type": "text", "text": "Reading the founder's upload first."},
-                    {"type": "tool_use", "id": f"toolu_mock_{self.rng.randrange(10**8)}", "name": "read_file",
-                     "input": {"path": first_input.group(1)}}], "tool_use"
-        turns -= 1 if first_input else 0
-        if turns == 0 and numeric:
+                    {"type": "tool_use", "id": tid, "name": "read_file", "input": {"path": listed[0]}}], "tool_use"
+        if step == "python":
             code = "import math\nmass, g, h = 1.2, 9.81, 0.5\nprint(f'energy per lift: {mass*g*h:.2f} J')\n"
             return [{"type": "text", "text": "Checking the numbers first."},
-                    {"type": "tool_use", "id": f"toolu_mock_{self.rng.randrange(10**8)}", "name": "run_python",
-                     "input": {"code": code}}], "tool_use"
-        if turns == (1 if numeric else 0):
+                    {"type": "tool_use", "id": tid, "name": "run_python", "input": {"code": code}}], "tool_use"
+        if step == "ask":
+            expertise = meta.get("domain") or CONSULT_EXPERTISE.get(kind, "research")
+            return [{"type": "tool_use", "id": tid, "name": "ask_colleague", "input": {
+                "expertise": expertise, "question": f"For '{title}', what is the one number I must get right?"}}], \
+                "tool_use"
+        if step == "fact":
+            known = re.findall(r"^- (f_[0-9a-f]+) ", first, re.M)
+            links = [{"fact_id": known[0], "relation": "contradicts" if kind == "math" else "refines"}] if known else []
+            return [{"type": "tool_use", "id": tid, "name": "record_fact", "input": {
+                "type": "number" if kind in ("math", "physics") else "decision", "subject": title[:40],
+                "claim": f"{title}: target 20% margin at 1,000 units (mock assumption).", "links": links}}], "tool_use"
+        if step == "write":
+            note = "\n## Revision\n- Replaced assumptions with checked numbers.\n" if revision_at is not None else ""
             body = textwrap.dedent(f"""\
                 # {title}
 
@@ -263,11 +320,32 @@ class MockProvider(Provider):
                 - Assumption A: the target customer has the problem weekly.
                 - Assumption B: a v1 can ship in 6 months with a team of five.
                 - Open question: which channel converts best (to test in the first month).
-                """)
-            return [{"type": "tool_use", "id": f"toolu_mock_{self.rng.randrange(10**8)}", "name": "write_file",
+                """) + note
+            return [{"type": "tool_use", "id": tid, "name": "write_file",
                      "input": {"path": f"tasks/{slug}.md", "content": body}}], "tool_use"
+        if step == "propose":
+            return [{"type": "tool_use", "id": tid, "name": "propose_task", "input": {
+                "title": "Interview ten target customers", "description": "Ten customer interviews with notes and a "
+                "summary of the top three problems.", "kind": "research", "domain": "",
+                "reason": "The market numbers rest on unverified assumptions."}}], "tool_use"
+        seen = self._seen_inputs(messages)
         note = f" Read {seen}." if seen else ""
-        return self._text(f"Done: wrote tasks/{slug}.md covering {title.lower()} with three stated assumptions.{note}")
+        verb = "Revised" if revision_at is not None else "Done: wrote"
+        return self._text(f"{verb} tasks/{slug}.md covering {title.lower()} with three stated assumptions.{note}")
+
+    @staticmethod
+    def _steps(kind: str, meta: dict, first: str) -> list[str]:
+        steps = []
+        if re.search(r"^inputs/.+$", first, re.M):
+            steps.append("read")
+        if kind in ("math", "physics", "software", "ai", "robotics"):
+            steps.append("python")
+        if meta.get("domain") or kind in CONSULT_EXPERTISE:
+            steps.append("ask")
+        steps += ["fact", "write"]
+        if kind == "research" and "Why (from" not in first and not meta.get("domain"):
+            steps.append("propose")
+        return steps + ["summary"]
 
     @staticmethod
     def _seen_inputs(messages) -> str:
@@ -294,10 +372,14 @@ class MockProvider(Provider):
             score += 0.35
         elif kind in skills:
             score += 0.15
+        if meta.get("domain") and meta.get("domain") in (meta.get("domains") or []):
+            score += 0.15  # a domain expert on its own field
         score += {"opus-high": 0.08, "sonnet-medium": 0.05}.get(variant, 0.0)
+        score += 0.12 * int(meta.get("revision") or 0)  # each critique → revise round helps
         score = min(1.0, max(0.0, score + self.rng.uniform(-0.12, 0.12)))
         why = "Specialist work with concrete assumptions." if score > 0.7 else "Generic; a specialist would go deeper."
-        return self._text(json.dumps({"score": round(score, 2), "rationale": why}))
+        fixes = [] if score >= 0.8 else ["Source the market numbers.", "Quantify the main risk."]
+        return self._text(json.dumps({"score": round(score, 2), "rationale": why, "fixes": fixes}))
 
     def _report(self, messages, meta):
         lines = [f"# {meta.get('goal', 'Report')}", "", "*Offline mock report.*", "", "## What the team did"]

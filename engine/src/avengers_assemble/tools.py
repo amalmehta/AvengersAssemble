@@ -58,6 +58,58 @@ TOOL_DEFS = [
 ]
 
 
+# Tools that reach other agents and the run's shared state. The orchestrator handles these, not the Workspace.
+FACT_TYPES = ["decision", "number", "assumption", "finding", "risk"]
+FACT_RELATIONS = ["supports", "contradicts", "refines", "depends_on"]
+TEAM_TOOL_DEFS = [
+    {
+        "name": "ask_colleague",
+        "description": "Ask another expert on the team a specific question and get their answer (one exchange). Use "
+                       "it when part of your task needs expertise you don't have, e.g. a robotics engineer asking "
+                       "about motor drivers. Name who you want in `expertise` (a role, field or domain such as "
+                       "\"electrical engineering\" or \"neuroscience\"); the best-suited colleague answers.",
+        "input_schema": {"type": "object", "additionalProperties": False, "required": ["question", "expertise"],
+                         "properties": {"question": {"type": "string"}, "expertise": {"type": "string"}}},
+    },
+    {
+        "name": "propose_task",
+        "description": "Add a follow-up task to the company's plan when your work uncovers something that must be done "
+                       "and isn't planned. It starts once your task finishes, and is routed to the best agent. Use "
+                       "sparingly, for concrete work only.",
+        "input_schema": {"type": "object", "additionalProperties": False,
+                         "required": ["title", "description", "kind", "reason"],
+                         "properties": {"title": {"type": "string"}, "description": {"type": "string"},
+                                        "kind": {"type": "string"}, "domain": {"type": "string"},
+                                        "reason": {"type": "string"}}},
+    },
+    {
+        "name": "record_fact",
+        "description": "Record a decision, number, assumption, finding or risk in the company's shared knowledge "
+                       "graph so every other agent builds on it. Be specific (values with units, sources). Link it to "
+                       "existing facts by id with a relation; use `contradicts` when you disagree with one.",
+        "input_schema": {"type": "object", "additionalProperties": False, "required": ["type", "subject", "claim"],
+                         "properties": {"type": {"type": "string", "enum": FACT_TYPES},
+                                        "subject": {"type": "string", "description": "What it is about, 2-5 words"},
+                                        "claim": {"type": "string"},
+                                        "source": {"type": "string", "description": "URL or file, if any"},
+                                        "links": {"type": "array", "items": {
+                                            "type": "object", "additionalProperties": False,
+                                            "required": ["fact_id", "relation"],
+                                            "properties": {"fact_id": {"type": "string"},
+                                                           "relation": {"type": "string",
+                                                                        "enum": FACT_RELATIONS}}}}}},
+    },
+    {
+        "name": "query_facts",
+        "description": "Search the shared knowledge graph for facts other agents recorded (decisions, numbers, "
+                       "assumptions, findings, risks), with their ids and links.",
+        "input_schema": {"type": "object", "additionalProperties": False, "required": ["query"],
+                         "properties": {"query": {"type": "string"}}},
+    },
+]
+TEAM_TOOL_NAMES = {t["name"] for t in TEAM_TOOL_DEFS}
+
+
 class ToolError(Exception):
     pass
 

@@ -6,13 +6,15 @@ import AppKit
 // MARK: - Kinds
 
 public enum KindFamily: String, Sendable, CaseIterable, Codable {
-    case business, engineering, science, other
+    case business, design, engineering, science, operations, other
 
     public var displayName: String {
         switch self {
         case .business: return "Business"
+        case .design: return "Design"
         case .engineering: return "Engineering"
         case .science: return "Science"
+        case .operations: return "Operations"
         case .other: return "Other"
         }
     }
@@ -24,6 +26,7 @@ public enum KindCatalog {
         KindInfo(id: "strategy", name: "Strategy", family: .business),
         KindInfo(id: "marketing", name: "Marketing", family: .business),
         KindInfo(id: "product", name: "Product", family: .business),
+        KindInfo(id: "design", name: "Design", family: .design),
         KindInfo(id: "software", name: "Software", family: .engineering),
         KindInfo(id: "hardware", name: "Hardware", family: .engineering),
         KindInfo(id: "robotics", name: "Robotics", family: .engineering),
@@ -31,6 +34,7 @@ public enum KindCatalog {
         KindInfo(id: "ai", name: "AI", family: .science),
         KindInfo(id: "math", name: "Math", family: .science),
         KindInfo(id: "physics", name: "Physics", family: .science),
+        KindInfo(id: "operations", name: "Operations", family: .operations),
     ]
 
     public static func info(_ id: String) -> KindInfo? { defaults.first { $0.id == id } }
@@ -100,7 +104,7 @@ public struct KindSwatch: Equatable, Sendable {
 
 /// Colours for task kinds. Related kinds share a hue family:
 /// business = warm (red-orange, orange, amber), engineering = greens (green, olive-lime, mint),
-/// science = blues/purples (sky, blue, indigo, purple).
+/// science = blues/purples (sky, blue, indigo, purple), design = magenta, operations = rose.
 public enum KindPalette {
     public static let swatches: [String: KindSwatch] = [
         // Business: warm
@@ -116,6 +120,10 @@ public enum KindPalette {
         "ai":        KindSwatch(light: RGB(hex: 0x2F64E0), dark: RGB(hex: 0x6F9BFF)), // blue
         "math":      KindSwatch(light: RGB(hex: 0x5A46D6), dark: RGB(hex: 0x9A8CFF)), // indigo
         "physics":   KindSwatch(light: RGB(hex: 0x9A3BC9), dark: RGB(hex: 0xCB86F0)), // purple
+        // Design: magenta
+        "design":    KindSwatch(light: RGB(hex: 0xB82A9E), dark: RGB(hex: 0xEE7FDB)),
+        // Operations: rose, next to business's warm reds
+        "operations": KindSwatch(light: RGB(hex: 0xC21F56), dark: RGB(hex: 0xFF6F9A)),
     ]
 
     public static let neutral = KindSwatch(light: RGB(hex: 0x6E6E73), dark: RGB(hex: 0xA1A1A6))
@@ -125,11 +133,14 @@ public enum KindPalette {
         .business: 0...50,
         .engineering: 65...180,
         .science: 190...290,
+        .design: 298...325,
+        .operations: 335...355,
     ]
 
     /// Fallback colour for an unknown kind that still belongs to a known family.
     static let familyFallback: [KindFamily: String] = [
-        .business: "marketing", .engineering: "software", .science: "ai",
+        .business: "marketing", .engineering: "software", .science: "ai", .design: "design",
+        .operations: "operations",
     ]
 
     public static func swatch(for kind: String, family: KindFamily? = nil) -> KindSwatch {
@@ -151,4 +162,114 @@ public enum KindPalette {
         }
     }
     #endif
+}
+
+// MARK: - Domains
+
+/// Fields of expertise (neuroscience, physics…) that domain experts cover. Drawn as outlined chips with a
+/// group symbol, so they read as a different kind of tag from task kinds. Related fields share a hue family:
+/// life sciences = greens, physical sciences = blues, formal sciences = violets.
+public enum DomainGroup: String, Sendable, CaseIterable, Codable {
+    case life, physical, formal, other
+
+    public var displayName: String {
+        switch self {
+        case .life: return "Life sciences"
+        case .physical: return "Physical sciences"
+        case .formal: return "Formal sciences"
+        case .other: return "Other"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .life: return "leaf"
+        case .physical: return "atom"
+        case .formal: return "function"
+        case .other: return "graduationcap"
+        }
+    }
+}
+
+public enum DomainCatalog {
+    public struct Entry: Sendable, Hashable { public var id: String; public var name: String; public var group: DomainGroup }
+
+    public static let defaults: [Entry] = [
+        Entry(id: "neuroscience", name: "Neuroscience", group: .life),
+        Entry(id: "biology", name: "Biology", group: .life),
+        Entry(id: "medicine", name: "Medicine", group: .life),
+        Entry(id: "physics", name: "Physics", group: .physical),
+        Entry(id: "chemistry", name: "Chemistry", group: .physical),
+        Entry(id: "materials", name: "Materials", group: .physical),
+        Entry(id: "energy", name: "Energy", group: .physical),
+        Entry(id: "mathematics", name: "Mathematics", group: .formal),
+        Entry(id: "ai", name: "AI", group: .formal),
+    ]
+
+    public static func group(of id: String, hired: [String: DomainGroup] = [:]) -> DomainGroup {
+        defaults.first { $0.id == id }?.group ?? hired[id] ?? .other
+    }
+
+    public static func displayName(_ id: String) -> String {
+        if let e = defaults.first(where: { $0.id == id }) { return e.name }
+        return id.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+}
+
+public enum DomainPalette {
+    /// Hue ranges per group. Separate from each other; they may share hues with kind families because domain
+    /// chips are outlined and carry a symbol.
+    public static let groupHueRanges: [DomainGroup: ClosedRange<Double>] = [
+        .life: 115...175, .physical: 190...250, .formal: 255...295,
+    ]
+
+    public static let swatches: [String: KindSwatch] = [
+        "neuroscience": swatch(hue: 120), "biology": swatch(hue: 145), "medicine": swatch(hue: 168),
+        "physics": swatch(hue: 196), "chemistry": swatch(hue: 214), "materials": swatch(hue: 230),
+        "energy": swatch(hue: 246),
+        "mathematics": swatch(hue: 262), "ai": swatch(hue: 284),
+    ]
+
+    static let groupFallback: [DomainGroup: KindSwatch] = [
+        .life: swatch(hue: 156), .physical: swatch(hue: 222), .formal: swatch(hue: 272),
+    ]
+
+    public static func swatch(for domain: String, group: DomainGroup? = nil) -> KindSwatch {
+        if let s = swatches[domain] { return s }
+        return groupFallback[group ?? DomainCatalog.group(of: domain)] ?? KindPalette.neutral
+    }
+
+    static func swatch(hue: Double) -> KindSwatch {
+        KindSwatch(light: RGB(hue: hue, saturation: 0.85, brightness: 0.58),
+                   dark: RGB(hue: hue, saturation: 0.42, brightness: 1.0))
+    }
+
+    #if canImport(AppKit)
+    public static func nsColor(for domain: String, group: DomainGroup? = nil) -> NSColor {
+        let s = swatch(for: domain, group: group)
+        return NSColor(name: NSColor.Name("AvengersDomain.\(domain)")) { appearance in
+            let isDark = [.darkAqua, .vibrantDark].contains(appearance.bestMatch(from: [.darkAqua, .aqua, .vibrantDark, .vibrantLight]))
+            let c = isDark ? s.dark : s.light
+            return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
+        }
+    }
+    #endif
+}
+
+extension RGB {
+    /// From hue in degrees and saturation/brightness in 0...1.
+    public init(hue: Double, saturation s: Double, brightness v: Double) {
+        let h = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 60
+        let c = v * s, x = c * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1)), m = v - c
+        let (r1, g1, b1): (Double, Double, Double)
+        switch Int(h) {
+        case 0: (r1, g1, b1) = (c, x, 0)
+        case 1: (r1, g1, b1) = (x, c, 0)
+        case 2: (r1, g1, b1) = (0, c, x)
+        case 3: (r1, g1, b1) = (0, x, c)
+        case 4: (r1, g1, b1) = (x, 0, c)
+        default: (r1, g1, b1) = (c, 0, x)
+        }
+        self.init(r: r1 + m, g: g1 + m, b: b1 + m)
+    }
 }

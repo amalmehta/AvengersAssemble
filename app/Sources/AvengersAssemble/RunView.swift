@@ -10,7 +10,7 @@ struct RunView: View {
             header
             Divider()
             HSplitView {
-                TaskListView(state: state)
+                RunPaneView(state: state)
                     .frame(minWidth: 520, idealWidth: 660, maxWidth: .infinity)
                 InspectorView(state: state)
                     .frame(minWidth: 340, idealWidth: 420, maxWidth: 470)
@@ -48,6 +48,41 @@ struct RunView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+    }
+}
+
+// MARK: - Left pane: tasks, or the run's graphs
+
+struct RunPaneView: View {
+    var state: RunState
+
+    var body: some View {
+        @Bindable var state = state
+        VStack(spacing: 0) {
+            Picker("View", selection: $state.pane) {
+                ForEach(RunPane.allCases) { pane in
+                    Text(label(pane)).tag(pane)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            Divider()
+            switch state.pane {
+            case .tasks: TaskListView(state: state)
+            case .team: TeamGraphView(state: state)
+            case .knowledge: KnowledgeGraphView(state: state)
+            }
+        }
+    }
+
+    private func label(_ pane: RunPane) -> String {
+        switch pane {
+        case .tasks: return "Tasks (\(state.tasks.count))"
+        case .team: return "Team Graph (\(state.interactions.count))"
+        case .knowledge: return "Knowledge Graph (\(state.facts.count))"
+        }
     }
 }
 
@@ -118,6 +153,14 @@ struct TaskRow: View {
                     if task.variant != nil {
                         Text("·")
                         Text(Naming.variantName(task.variant))
+                    }
+                    if let d = task.domain { DomainChip(domain: d, compact: true) }
+                    if task.revisions > 0 {
+                        Label("\(task.revisions)", systemImage: "arrow.triangle.2.circlepath")
+                            .help("Revised \(task.revisions) time\(task.revisions == 1 ? "" : "s") after a peer critique")
+                    }
+                    if task.spawnedBy != nil {
+                        Image(systemName: "arrow.turn.down.right").help("Added by an agent during the run")
                     }
                 }
                 .font(.caption)
@@ -205,6 +248,7 @@ struct TaskDetail: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(task.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     Spacer()
+                    if let d = task.domain { DomainChip(domain: d) }
                     KindChip(kind: task.kind)
                 }
                 HStack(spacing: 12) {
@@ -234,6 +278,33 @@ struct TaskDetail: View {
                         }
                         if let r = task.judgeRationale {
                             Text(r).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        }
+                    }
+                }
+                let exchanges = state.interactions.filter { $0.taskId == task.id }
+                if !exchanges.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionHeader(title: "Teamwork")
+                        ForEach(exchanges) { i in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: i.type == "consult" ? "bubble.left.and.bubble.right" : "text.magnifyingglass")
+                                        .foregroundStyle(GraphColors.edge(i.type))
+                                    Text(i.type == "consult"
+                                         ? "\(model.agentName(i.src)) asked \(model.agentName(i.dst))"
+                                         : "\(model.agentName(i.src)) critiqued")
+                                        .font(.callout.weight(.semibold))
+                                    Spacer()
+                                    if let b = i.scoreBefore {
+                                        Text(i.scoreAfter.map { String(format: "%.2f → %.2f", b, $0) } ?? String(format: "%.2f", b))
+                                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                    }
+                                }
+                                if let t = i.text { Text(t).font(.callout).lineLimit(6).textSelection(.enabled) }
+                                if let r = i.reply, !r.isEmpty {
+                                    Text(r).font(.callout).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
+                                }
+                            }
                         }
                     }
                 }

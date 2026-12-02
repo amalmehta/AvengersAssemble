@@ -12,7 +12,7 @@ struct TeamView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Team").font(.largeTitle.weight(.bold))
-                        Text("Specialists the bandit can route tasks to. Each agent is a YAML file you can edit.")
+                        Text("\(model.agents.filter(\.routable).count) world-class experts, organised like a 10–50 person company. The bandits route each task to one of them; each is a YAML file you can edit.")
                             .font(.title3).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -25,13 +25,48 @@ struct TeamView: View {
                 if model.agents.isEmpty {
                     emptyState
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                        ForEach(model.agents) { AgentCard(agent: $0) }
+                    ForEach(teams, id: \.name) { team in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(team.name).font(.title2.weight(.semibold))
+                                Text("\(team.agents.count)").font(.title3.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(blurb(team.name)).font(.callout).foregroundStyle(.secondary)
+                            }
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+                                ForEach(team.agents) { AgentCard(agent: $0) }
+                            }
+                        }
                     }
                 }
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 24)
+        }
+    }
+
+    private var teams: [(name: String, agents: [AgentInfo])] {
+        var order: [String] = []
+        var groups: [String: [AgentInfo]] = [:]
+        for a in model.agents {
+            let t = a.id == "reviewer" ? "Review" : (a.team.isEmpty ? "Other" : a.team)
+            if groups[t] == nil { order.append(t) }
+            groups[t, default: []].append(a)
+        }
+        return order.map { ($0, groups[$0]!) }
+    }
+
+    private func blurb(_ team: String) -> String {
+        switch team {
+        case "Founders": return "Plan the work, critique the plan, hire."
+        case "Go-to-market": return "Customers, positioning, sales, product."
+        case "Design": return "Software and physical product design."
+        case "Engineering": return "Software, robotics, mechanical, electrical, firmware."
+        case "Research": return "Cross-domain research, AI and data."
+        case "Domain experts": return "Deep in one field; lead on tasks in it."
+        case "Operations": return "Operators: hiring, finance, supply chain."
+        case "Hired experts": return "Hired by the founders for a domain nobody covered."
+        case "Review": return "Scores every result; not routed."
+        default: return ""
         }
     }
 
@@ -60,7 +95,10 @@ struct AgentCard: View {
                         .frame(width: 44, height: 44)
                         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(accent.opacity(0.14)))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(agent.name).font(.headline)
+                        HStack(spacing: 6) {
+                            Text(agent.name).font(.headline)
+                            if agent.hired { Pill(text: "Hired", systemImage: "person.badge.plus", tint: .teal) }
+                        }
                         if !agent.routable {
                             Text(agent.id == "reviewer" ? "Judge · not routed" : "Planner · not routed")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -76,8 +114,9 @@ struct AgentCard: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 34, alignment: .topLeading)
-                if !agent.skills.isEmpty {
+                if !agent.skills.isEmpty || !agent.domains.isEmpty {
                     FlowLayout(spacing: 6, lineSpacing: 6) {
+                        ForEach(agent.domains, id: \.self) { DomainChip(domain: $0, compact: true) }
                         ForEach(agent.skills, id: \.self) { KindChip(kind: $0, compact: true) }
                     }
                 }

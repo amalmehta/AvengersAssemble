@@ -109,7 +109,8 @@ def test_mock_run_end_to_end(home, tmp_path):
     types = [e["type"] for e in events]
     assert types[0] == "run_started" and types[-1] == "run_finished"
     assert events[-1]["status"] == "done"
-    assert types.count("plan") == 2  # initial plan + one follow-up round
+    plans = [e for e in events if e["type"] == "plan"]
+    assert [e["round"] for e in plans if not e.get("spawned_by")] == [1, 2]  # initial plan + one follow-up round
     tasks = orch.store.tasks(run_id)
     assert all(t["status"] == "done" for t in tasks)
     assert all(t["kind"] in KIND_IDS and t["agent"] and 0 <= t["judge_score"] <= 1 for t in tasks)
@@ -121,7 +122,7 @@ def test_mock_run_end_to_end(home, tmp_path):
 
 def test_budget_cap_stops_run_and_still_writes_report(home):
     events = []
-    settings = {**DEFAULT_SETTINGS, "max_cost_usd": 0.01}
+    settings = {**DEFAULT_SETTINGS, "max_cost_usd": 0.05}  # covers planning and the founders' review, not the work
     orch = Orchestrator(MockProvider(seed=1), events.append, settings=settings, avengers_home=home)
     run_id = orch.run("Start a software company")
     assert events[-1]["status"] == "budget"
